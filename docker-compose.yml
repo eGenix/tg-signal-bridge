@@ -1,0 +1,125 @@
+# tg-signal-bridge deployment
+#
+#   docker compose up -d
+#
+# The pinned signal-cli version and checksum live in
+# docker/signal-cli/signal-cli.version; the image build reads them from
+# there. If SIGNAL_CLI_VERSION / SIGNAL_CLI_SHA256 are set in the shell
+# environment (the justfile and scripts/signal-cli-upgrade.sh do this), they
+# are passed on as build args, cross-checked and recorded as image labels.
+# Secrets (e.g. TELEGRAM_BOT_TOKEN) are read from .env, see .env.example.
+
+name: tg-signal-bridge
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  signal-cli:
+    <<: *hardening
+    # :current is the pinned version; the upgrade script also keeps a
+    # versioned tag and :previous (rollback target)
+    image: tg-signal-bridge/signal-cli:current
+    platform: linux/amd64
+    # Images are only ever built locally: `never` builds a missing image on
+    # `up`, never pulls (also not via `docker compose pull`) and does not
+    # rebuild on every `up` (unlike `build`). Rebuild explicitly with
+    # `just docker-build` / `docker compose build`.
+    pull_policy: never
+    build:
+      context: docker/signal-cli
+      platforms:
+        - linux/amd64
+      args:
+        - SIGNAL_CLI_VERSION
+        - SIGNAL_CLI_SHA256
+    restart: unless-stopped
+    # The JSON-RPC port is only reachable from the project network, it is
+    # never published on the host
+    expose:
+      - "7583"
+    volumes:
+      - signal-data:/var/lib/signal-cli
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+      # Received attachments live in RAM only and are deleted after 15 min
+      # by the entrypoint (the bridge fetches them right away). The size has
+      # to be well above max_attachment_size_mb (max 50) times the expected
+      # burst; it counts against mem_limit.
+      - /var/lib/signal-cli/attachments:size=512m,mode=0700,uid=10001,gid=10001,noexec,nosuid,nodev
+    networks:
+      - bridge
+    healthcheck:
+      test: ["CMD", "signal-cli-healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    # JVM: 256 MB heap + up to 128 MB metaspace + 64 MB code cache + native
+    # memory, plus the 512 MB attachments tmpfs and the 64 MB /tmp tmpfs
+    # (tmpfs counts against the limit)
+    mem_limit: 1280m
+    cpus: 1.0
+    pids_limit: 256
+
+  bridge:
+    <<: *hardening
+    image: "tg-signal-bridge/bridge:${BRIDGE_VERSION:-latest}"
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: docker/bridge/Dockerfile
+    restart: unless-stopped
+    command: ["run"]
+    # Note: `docker compose config` and `docker inspect` show these values,
+    # including TELEGRAM_BOT_TOKEN
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      TGSB_CONFIG: /config/bridge.toml
+    volumes:
+      - bridge-config:/config
+      # The temporary media dir /data/media is excluded from backups; keep a
+      # custom media_dir under /data/media or outside this volume
+      - bridge-data:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    networks:
+      - bridge
+    depends_on:
+      signal-cli:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "tgsb", "health", "--quick"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+
+# Project-private network. It cannot be an "internal: true" network, since
+# both services need outbound access (Signal servers, Telegram Bot API).
+# No ports are published on the host.
+networks:
+  bridge: {}
+
+volumes:
+  signal-data:
+  bridge-data:
+  bridge-config:

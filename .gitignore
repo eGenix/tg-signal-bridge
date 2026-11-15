@@ -1,0 +1,53 @@
+# Local configuration and private files (never part of the repo)
+agent/
+private/
+CLAUDE.md
+
+# Secrets and local environment
+.env
+.env.*
+!.env*.example
+
+# Build and distribution artifacts
+build/
+dist/
+site/
+*.egg-info/
+
+# Backups created by the upgrade tooling
+backups/
+
+# Downloaded docs assets (see tools/fetch_docs_assets.py)
+docs/assets/javascripts/mermaid/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.testmondata*
+
+# Local runtime data
+*.sqlite3
+*.sqlite3-*
+
+# Editors and OS files
+*~
+*.swp
+*.bak
+.idea/
+.vscode/
+.DS_Store
+
+# Deployment lock
+.deploy.lock

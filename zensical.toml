@@ -1,0 +1,159 @@
+# Documentation site configuration (Zensical)
+#
+# Build:   uv run --group docs zensical build
+# Preview: uv run --group docs zensical serve
+#
+# Mermaid is served from the site itself; fetch it first with
+# `uv run python tools/fetch_docs_assets.py` (done by the docs recipes and CI).
+
+[project]
+site_name = "tg-signal-bridge"
+site_description = "Bridge messages between Telegram groups and Signal groups"
+site_author = "eGenix.com Software, Skills and Services GmbH"
+site_url = "https://egenix.github.io/tg-signal-bridge/"
+copyright = "Copyright &copy; 2026 eGenix.com Software, Skills and Services GmbH, Langenfeld, Germany"
+docs_dir = "docs"
+site_dir = "site"
+
+repo_url = "https://github.com/egenix/tg-signal-bridge"
+repo_name = "egenix/tg-signal-bridge"
+edit_uri = "edit/main/docs/"
+
+# Rebuild the API reference and changelog when these change during `serve`
+watch = ["src", "CHANGELOG.md"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    { "Installation" = "getting-started/installation.md" },
+    { "Telegram setup" = "getting-started/telegram-setup.md" },
+    { "Signal setup" = "getting-started/signal-setup.md" },
+    { "Configuration" = "getting-started/configuration.md" },
+  ] },
+  { "Tutorial" = "tutorial.md" },
+  { "User guide" = [
+    { "Helper CLI" = "guide/cli.md" },
+    { "Content mapping" = "guide/content-mapping.md" },
+    { "Upgrades, backups and rollback" = "guide/operations.md" },
+    { "Known limitations" = "guide/known-limitations.md" },
+    { "Security and privacy" = "guide/security.md" },
+  ] },
+  { "Reference" = [
+    { "Configuration" = "reference/configuration.md" },
+    { "CLI" = "reference/cli.md" },
+    { "API" = [
+      { "Overview" = "reference/api/index.md" },
+      { "model" = "reference/api/model.md" },
+      { "config" = "reference/api/config.md" },
+      { "store" = "reference/api/store.md" },
+      { "bridge" = "reference/api/bridge.md" },
+      { "emulation" = "reference/api/emulation.md" },
+      { "formatting" = "reference/api/formatting.md" },
+      { "telegram_side" = "reference/api/telegram_side.md" },
+      { "signal_side" = "reference/api/signal_side.md" },
+      { "signal_rpc" = "reference/api/signal_rpc.md" },
+      { "health" = "reference/api/health.md" },
+      { "logs" = "reference/api/logs.md" },
+      { "cli" = "reference/api/cli.md" },
+    ] },
+  ] },
+  { "Development" = "development.md" },
+  { "Changelog" = "changelog.md" },
+]
+
+# Local copy of Mermaid; when present, the theme uses it instead of a CDN
+extra_javascript = ["assets/javascripts/mermaid/mermaid.min.js"]
+
+[project.theme]
+language = "en"
+# Use system fonts instead of loading web fonts from Google
+font = false
+features = [
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+# Used to include the top-level CHANGELOG.md into the docs
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}
+
+# API reference, generated from the docstrings in src/ (no network access needed)
+[project.plugins.mkdocstrings]
+default_handler = "python"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+show_source = false
+show_root_heading = true
+show_root_full_path = false
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+members_order = "source"
+merge_init_into_class = true
+separate_signature = true
+show_signature_annotations = true
+signature_crossrefs = true
+docstring_section_style = "list"
+filters = ["!^_"]

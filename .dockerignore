@@ -1,0 +1,9 @@
+# Only the files needed to build the bridge image go into the build context
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE.md
+!src/
+src/**/__pycache__
+src/**/*.py[cod]

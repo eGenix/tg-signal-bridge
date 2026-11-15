@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github src tests tools
+      - name: Ruff format check
+        run: uv run ruff format --check src tests tools
+
+  test:
+    name: Tests (Python 3.14)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Run tests
+        run: uv run pytest -n 4 --cov-report=xml
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          retention-days: 14
+
+  deploy-lint:
+    name: Lint scripts, Dockerfiles and workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Linters run from their container images, pinned by digest
+      - name: shellcheck
+        run: >-
+          docker run --rm -v "${PWD}:/mnt:ro" -w /mnt
+          koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
+          scripts/signal-cli-upgrade.sh docker/signal-cli/healthcheck.sh docker/signal-cli/entrypoint.sh
+      - name: hadolint
+        run: |
+          for dockerfile in docker/bridge/Dockerfile docker/signal-cli/Dockerfile; do
+            echo "${dockerfile}"
+            docker run --rm -i \
+              hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e \
+              hadolint --ignore DL3008 - < "${dockerfile}"
+          done
+      - name: actionlint
+        run: >-
+          docker run --rm -v "${PWD}:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The signal-cli Dockerfile reads docker/signal-cli/signal-cli.version
+      # itself; the build args only record the pinned version as image labels
+      # and are cross-checked against the file during the build.
+      - name: Read pinned signal-cli version
+        id: signal-cli
+        run: grep -E '^SIGNAL_CLI_(VERSION|SHA256)=' docker/signal-cli/signal-cli.version >> "$GITHUB_OUTPUT"
+      - name: Check docker compose configuration
+        run: |
+          # Compose needs an env file; use the documented example values
+          if [ -f .env.example ] && [ ! -f .env ]; then cp .env.example .env; fi
+          docker compose config -q
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Build bridge image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/bridge/Dockerfile
+          push: false
+          tags: tg-signal-bridge:ci
+          cache-from: type=gha,scope=bridge
+          cache-to: type=gha,mode=max,scope=bridge
+      - name: Build signal-cli image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: docker/signal-cli
+          push: false
+          tags: tg-signal-bridge-signal-cli:ci
+          build-args: |
+            SIGNAL_CLI_VERSION=${{ steps.signal-cli.outputs.SIGNAL_CLI_VERSION }}
+            SIGNAL_CLI_SHA256=${{ steps.signal-cli.outputs.SIGNAL_CLI_SHA256 }}
+          cache-from: type=gha,scope=signal-cli
+          cache-to: type=gha,mode=max,scope=signal-cli

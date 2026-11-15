@@ -1,0 +1,141 @@
+name: signal-cli update
+
+# Signal changes its server API often and old signal-cli releases stop
+# working after a few months. This workflow checks for a new signal-cli
+# release once a month and opens a pull request which bumps the pinned
+# version and checksum in docker/signal-cli/signal-cli.version. The tarball
+# is checked against the digest GitHub publishes and its release signature
+# against the pinned signing key (SIGNAL_CLI_SIGNING_KEY in the version file,
+# public key in docker/signal-cli/signal-cli-release-key.asc).
+#
+# Pull requests created with the default GITHUB_TOKEN do not trigger other
+# workflows. To get CI runs on the pull request, store a fine-grained token
+# with "contents" and "pull requests" write access as the repository secret
+# SIGNAL_CLI_UPDATE_TOKEN.
+
+on:
+  schedule:
+    - cron: "17 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signal-cli-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Check for a new signal-cli release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION_FILE: docker/signal-cli/signal-cli.version
+      GH_TOKEN: ${{ secrets.SIGNAL_CLI_UPDATE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare pinned and latest version
+        id: check
+        run: |
+          current="$(sed -nE 's/^SIGNAL_CLI_VERSION=(.*)$/\1/p' "${VERSION_FILE}")"
+          tag="$(gh api repos/AsamK/signal-cli/releases/latest --jq .tag_name)"
+          latest="${tag#v}"
+          if ! [[ "${latest}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected signal-cli release tag: ${tag}"
+            exit 1
+          fi
+          echo "current=${current}" >> "$GITHUB_OUTPUT"
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+          newest="$(printf '%s\n%s\n' "${current}" "${latest}" | sort -V | tail -n1)"
+          if [ "${latest}" = "${current}" ] || [ "${newest}" != "${latest}" ]; then
+            echo "signal-cli ${current} is up to date (latest: ${latest})"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/signal-cli/update-${latest}" > /dev/null 2>&1; then
+            echo "Branch for signal-cli ${latest} exists already"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download release tarball and update pin
+        if: steps.check.outputs.update == 'true'
+        id: pin
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          workdir="$(mktemp -d)"
+          asset="signal-cli-${LATEST}.tar.gz"
+          url="https://github.com/AsamK/signal-cli/releases/download/v${LATEST}/${asset}"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "${workdir}/signal-cli.tar.gz" "${url}"
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "${workdir}/signal-cli.tar.gz.asc" "${url}.asc"
+          sha256="$(sha256sum "${workdir}/signal-cli.tar.gz" | cut -d' ' -f1)"
+          # The digest GitHub publishes for the asset has to match
+          published="$(gh api "repos/AsamK/signal-cli/releases/tags/v${LATEST}" \
+            --jq ".assets[] | select(.name == \"${asset}\") | .digest")"
+          if [ "${published}" != "sha256:${sha256}" ]; then
+            echo "::error::Checksum mismatch for ${asset}: computed ${sha256}, published '${published}'"
+            exit 1
+          fi
+          # The release signature has to be made by the pinned key
+          fingerprint="$(sed -nE 's/^SIGNAL_CLI_SIGNING_KEY=([0-9A-F]{40})$/\1/p' "${VERSION_FILE}")"
+          export GNUPGHOME="${workdir}/gnupg"
+          mkdir -m 0700 "${GNUPGHOME}"
+          key_fprs="$(gpg --batch --with-colons --show-keys docker/signal-cli/signal-cli-release-key.asc \
+            | awk -F: '$1 == "pub" { p = 1; next } p && $1 == "fpr" { print $10; p = 0 }')"
+          if [ -z "${fingerprint}" ] || [ "${key_fprs}" != "${fingerprint}" ]; then
+            echo "::error::signal-cli-release-key.asc does not contain exactly the pinned key '${fingerprint}'"
+            exit 1
+          fi
+          gpg --batch --quiet --import docker/signal-cli/signal-cli-release-key.asc
+          if ! gpg --batch --status-fd 1 --verify "${workdir}/signal-cli.tar.gz.asc" "${workdir}/signal-cli.tar.gz" \
+            | awk -v fpr="${fingerprint}" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $NF == fpr { ok = 1 } END { exit !ok }'; then
+            echo "::error::Release signature of ${asset} is not valid for key ${fingerprint}"
+            exit 1
+          fi
+          # Sanity check: the tarball contains the expected top-level dir
+          tar -tzf "${workdir}/signal-cli.tar.gz" | grep -q "^signal-cli-${LATEST}/bin/signal-cli$"
+          sed -i -E \
+            -e "s/^SIGNAL_CLI_VERSION=.*/SIGNAL_CLI_VERSION=${LATEST}/" \
+            -e "s/^SIGNAL_CLI_SHA256=.*/SIGNAL_CLI_SHA256=${sha256}/" \
+            "${VERSION_FILE}"
+          git diff --stat
+          echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
+
+      - name: Open pull request
+        if: steps.check.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          SHA256: ${{ steps.pin.outputs.sha256 }}
+        run: |
+          branch="signal-cli/update-${LATEST}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${branch}"
+          git commit -am "Update signal-cli to ${LATEST}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${branch}"
+          cat > pr-body.md <<BODY
+          Updates the pinned signal-cli release from ${CURRENT} to ${LATEST}.
+
+          - Release notes: https://github.com/AsamK/signal-cli/releases/tag/v${LATEST}
+          - SHA-256 of \`signal-cli-${LATEST}.tar.gz\`: \`${SHA256}\` (matches the digest published by GitHub; release signature verified against the pinned key)
+
+          Before merging:
+
+          - [ ] Check the release notes for breaking changes and a changed Java requirement (see the base image in \`docker/signal-cli/Dockerfile\`)
+          - [ ] CI builds the signal-cli image
+          - [ ] After merging: deploy with \`scripts/signal-cli-upgrade.sh upgrade --pinned\`
+          BODY
+          gh pr create \
+            --base "${GITHUB_REF_NAME}" \
+            --head "${branch}" \
+            --title "Update signal-cli to ${LATEST}" \
+            --body-file pr-body.md

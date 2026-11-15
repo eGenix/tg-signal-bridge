@@ -1,0 +1,13 @@
+# Pinned signal-cli release (single source of truth), read by the image build,
+# scripts/signal-cli-upgrade.sh and the CI workflows.
+#
+# SIGNAL_CLI_SHA256 is the SHA-256 of the Linux JVM tarball
+# signal-cli-<version>.tar.gz from the GitHub release. It is verified against
+# the digest GitHub publishes for the asset and the release signature (.asc),
+# made by the key with fingerprint SIGNAL_CLI_SIGNING_KEY; the public key is
+# in signal-cli-release-key.asc next to this file.
+#
+# signal-cli 0.14.x requires Java 25 (see the base image in the Dockerfile).
+SIGNAL_CLI_VERSION=0.14.10
+SIGNAL_CLI_SHA256=706a57d9faae7525cf732936efdabf210146e3c83f9e8ae7e4e62f5946121c33
+SIGNAL_CLI_SIGNING_KEY=FA10826A74907F9EC6BBB7FC2BA2CD21B5B09570

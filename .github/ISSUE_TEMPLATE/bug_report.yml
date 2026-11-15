@@ -1,0 +1,61 @@
+name: Bug report
+description: Report something that does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please remove bot tokens, phone numbers, group IDs and message content from logs before posting.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Send a message with ... in the Telegram group
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Direction
+      options:
+        - Telegram to Signal
+        - Signal to Telegram
+        - Both
+        - Not related to forwarding
+  - type: input
+    id: version
+    attributes:
+      label: tg-signal-bridge version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: signal-cli-version
+    attributes:
+      label: signal-cli version
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Deployment method (Docker Compose or other), OS, Docker version.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: Redact secrets and personal data first.
+      render: text

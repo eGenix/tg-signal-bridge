@@ -1,0 +1,14 @@
+# Normalize line endings in the repo
+* text=auto eol=lf
+
+# Shell scripts must keep LF endings, also on Windows checkouts
+*.sh text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.tgz binary
+*.gz binary

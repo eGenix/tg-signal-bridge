@@ -1,0 +1,80 @@
+[project]
+name = "tg-signal-bridge"
+version = "0.1.0"
+description = "Bridge messages between Telegram groups and Signal groups"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE.md"]
+requires-python = ">=3.14"
+authors = [
+    { name = "Marc-André Lemburg", email = "mal@egenix.com" },
+    { name = "eGenix.com Software, Skills and Services GmbH" },
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Communications :: Chat",
+]
+dependencies = [
+    "python-telegram-bot[rate-limiter]>=22.0",
+    "aiosqlite>=0.21",
+    "pydantic>=2.10",
+    "tomlkit>=0.13",
+    "typer>=0.15",
+]
+
+[project.urls]
+Homepage = "https://github.com/egenix/tg-signal-bridge"
+Documentation = "https://egenix.github.io/tg-signal-bridge/"
+Changelog = "https://github.com/egenix/tg-signal-bridge/blob/main/CHANGELOG.md"
+
+[project.scripts]
+tgsb = "tg_signal_bridge.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "pytest-timeout>=2.3",
+    "pytest-xdist>=3.6",
+    "pytest-testmon>=2.1",
+    "ruff>=0.9",
+]
+docs = [
+    "mkdocstrings[python]>=0.30",
+    "zensical>=0.0.70",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "14 days"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+timeout = 10
+addopts = "--cov=tg_signal_bridge --cov-report=term-missing"
+markers = [
+    "slow: tests taking longer than 2 seconds",
+    "manual: long running tests, only run with --run-manual",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["tg_signal_bridge"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "T10", "I", "UP", "B"]
+ignore = ["E501", "E712", "N", "F841", "E402", "F811", "E741", "E731"]
