@@ -783,14 +783,23 @@ async def test_interrupted_send_logged(tmp_path, store, sides, fast_backoff, cap
 
 
 async def test_no_interrupted_warning_without_send(
-    tmp_path, store, sides, fast_backoff, caplog
+    tmp_path, store, sides, monkeypatch, caplog
 ):
     telegram, signal = sides
+    waiting = asyncio.Event()
+
+    async def blocking_sleep(self: Bridge, delay: float) -> None:
+        # Wait for the retry until shutdown cancels the worker, so that the
+        # event cannot run out of injected failures and get forwarded
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(Bridge, "_backoff_sleep", blocking_sleep)
     bridge = Bridge(make_config(tmp_path), store, telegram, signal, drain_timeout=0.05)
     await telegram.start(bridge.handle_event)
-    signal.fail_next(*[TransientError("down") for _ in range(1000)])
+    signal.fail_next(TransientError("down"))
     await telegram.inject(tg_msg())
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(waiting.wait(), 5)
     with caplog.at_level(logging.WARNING, logger=bridge_mod.__name__):
         await bridge.shutdown()
     # The event was waiting for a retry, not in the middle of a send
