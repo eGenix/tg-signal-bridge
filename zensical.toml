@@ -11,7 +11,7 @@ site_name = "tg-signal-bridge"
 site_description = "Bridge messages between Telegram groups and Signal groups"
 site_author = "eGenix.com Software, Skills and Services GmbH"
 site_url = "https://egenix.github.io/tg-signal-bridge/"
-copyright = "Copyright &copy; 2026 eGenix.com Software, Skills and Services GmbH, Langenfeld, Germany"
+copyright = "Copyright &copy; 2026 eGenix.com Software, Skills and Services GmbH, Langenfeld, Germany. Telegram and Signal are trademarks of their respective owners; this project is not affiliated with or endorsed by them."
 docs_dir = "docs"
 site_dir = "site"
 

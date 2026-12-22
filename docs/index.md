@@ -77,3 +77,7 @@ See [Security and privacy](guide/security.md) for details.
 - [Bridging several groups](guide/pairs.md) explains how one bridge serves several group pairs.
 - [Content mapping](guide/content-mapping.md) explains what gets forwarded and how.
 - [Known limitations](guide/known-limitations.md) lists what the bridge cannot do.
+
+## Trademarks
+
+Telegram and Signal are trademarks of their respective owners. tg-signal-bridge is an independent open source project. It is not affiliated with, endorsed by or sponsored by Telegram or Signal, and it uses the unofficial [signal-cli](https://github.com/AsamK/signal-cli) client to connect to Signal.

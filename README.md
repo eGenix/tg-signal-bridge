@@ -70,6 +70,10 @@ See the [development guide](https://egenix.github.io/tg-signal-bridge/developmen
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Security policy: [SECURITY.md](SECURITY.md)
 
+## Trademarks
+
+Telegram and Signal are trademarks of their respective owners. tg-signal-bridge is an independent open source project. It is not affiliated with, endorsed by or sponsored by Telegram or Signal, and it uses the unofficial [signal-cli](https://github.com/AsamK/signal-cli) client to connect to Signal.
+
 ## License
 
 Copyright © 2026 eGenix.com Software, Skills and Services GmbH, Langenfeld, Germany.
