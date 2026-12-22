@@ -30,9 +30,9 @@ How you upgrade depends on where your images come from (see [Get the images](../
 
     Wait until the images workflow for the merged commit has finished (Actions → Docker images), otherwise the new tag does not exist yet and the pull fails.
 
-    This path has no automatic backup or rollback. Take a backup first with `just backup`, and to roll back, check out the previous `docker-compose.yml` and run `just run` again.
+    This path has no automatic backup or rollback. Take a backup first with `just backup`. To roll back, check out the previous `docker-compose.yml` and run `just run` again; if the new version damaged the data, restore the backup with `just signal-rollback --with-data <backup>` (see [Rollback](#rollback)).
 
-- **Local builds**: the upgrade script below builds the new image, backs up the data and rolls back automatically if `signal-cli` does not come up healthy. It needs [local builds](../getting-started/installation.md#building-the-images-locally) switched on and refuses to run otherwise, because `docker compose` would keep running the published image.
+- **Local builds**: the upgrade script below builds the new image, backs up the data and rolls back automatically if `signal-cli` does not come up healthy. It needs [local builds](../getting-started/installation.md#building-the-images-locally) switched on and refuses to run otherwise, because `docker compose` would keep running the published image. The same goes for image rollbacks; restoring data works in both modes.
 
 ### The upgrade script
 
@@ -200,6 +200,8 @@ The default rollback restores the previous image (`tg-signal-bridge/signal-cli:p
 Restoring the data as well is an explicit choice, for a reason: after the new version has processed messages, restoring old Signal session state can break the sessions with other members' devices. Only restore data if the new version damaged it, e.g. if it migrated the data dir in a way the old version cannot read. `--with-data` restores all three volumes, including the config. Before restoring, the script backs up the current data into `backups/<timestamp>-pre-rollback/`.
 
 The automatic rollback after a failed upgrade always restores the image only. The data backup taken before the upgrade is kept, and its path is logged.
+
+With the published images, there are no local previous images, so `just signal-rollback` without `--with-data` refuses to run. `just signal-rollback --with-data <backup>` restores only the data, the same way and with the same safety backup, and keeps the configured image. To go back to an older image, check out the previous `docker-compose.yml` first.
 
 ## Config changes
 

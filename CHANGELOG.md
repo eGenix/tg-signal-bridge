@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `docker-compose.yml` uses the published images by default, pinned to the bridge version and the pinned `signal-cli` version
 - The `signal-cli` image is tagged with the `signal-cli` version instead of the bridge version
-- The `signal-cli` upgrade and rollback commands require local image builds and refuse to run with the published images
+- The `signal-cli` upgrade and image rollback commands require local image builds and refuse to run with the published images; with the published images, `rollback --with-data` restores only the data
 - The monthly `signal-cli` update pull request also updates the image tag in `docker-compose.yml`
 
 ### Upgrade notes

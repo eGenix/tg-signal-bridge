@@ -9,7 +9,8 @@
 # :<version> tags each built version and :previous is the rollback target.
 # This needs the local image builds of docker-compose.local.yml, enabled in
 # .env with COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml; upgrade
-# and rollback refuse to run with the published images.
+# refuses to run with the published images, rollback only restores data
+# there (--with-data).
 #
 # Usage:
 #   signal-cli-upgrade.sh upgrade [VERSION | --pinned] [--force] [--keep N]
@@ -38,7 +39,8 @@
 #       (database) and the bridge config (bridge.toml) volumes. The current
 #       data is backed up first. Restoring old Signal session state can break
 #       sessions with other devices, so only do this if the new version
-#       damaged the data.
+#       damaged the data. With the published images, only --with-data works
+#       and restores the data alone; the image stays as configured.
 #   signal-cli-upgrade.sh backup [--keep N]
 #       Back up the signal-cli data, bridge data and bridge config volumes
 #       into backups/<timestamp>/ (running services are stopped for
@@ -261,14 +263,23 @@ configured_image() {
     compose config --images signal-cli 2>/dev/null | head -n 1 || true
 }
 
-# Upgrade and rollback build and retag local images, so the stack has to
-# run them; with the published images, compose would keep using those
-require_local_images() {
+# True if the stack runs the locally built images; dies if the configured
+# image cannot be determined
+uses_local_images() {
     local image
     image="$(configured_image)"
     [[ -n "${image}" ]] || die "${EXIT_ERROR}" \
         "cannot determine the signal-cli image: docker compose config failed (check .env)"
-    [[ "${image}" == "${CURRENT_IMAGE}" ]] || die "${EXIT_ERROR}" \
+    [[ "${image}" == "${CURRENT_IMAGE}" ]]
+}
+
+# Upgrades and image rollbacks build and retag local images, so the stack
+# has to run them; with the published images, compose would keep using those
+require_local_images() {
+    local image
+    uses_local_images && return 0
+    image="$(configured_image)"
+    die "${EXIT_ERROR}" \
         "signal-cli is configured to run ${image}, not ${CURRENT_IMAGE};" \
         "enable local builds with COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml in .env"
 }
@@ -947,6 +958,7 @@ cmd_upgrade() {
 
 cmd_rollback() {
     local data_dir="" backup_version prev_pin prev_version services volume found=0
+    local local_images=1 image pin version sha256
     while (($#)); do
         case "$1" in
             --with-data)
@@ -962,7 +974,12 @@ cmd_rollback() {
     require_tools docker tar
     acquire_lock
     read_pinned
-    require_local_images
+    # With the published images, only the data can be restored
+    if [[ -z "${data_dir}" ]]; then
+        require_local_images
+    elif ! uses_local_images; then
+        local_images=0
+    fi
     detect_bridge_tag
     services="$(running_services)"
 
@@ -981,33 +998,57 @@ cmd_rollback() {
         fi
     done
     ((found)) || die "${EXIT_USAGE}" "no volume backups found in ${data_dir}"
-    image_exists "${PREVIOUS_IMAGE}" || die "${EXIT_ROLLBACK_FAILED}" "no previous image (${PREVIOUS_IMAGE}) found"
-    prev_pin="$(image_pin "${PREVIOUS_IMAGE}")" \
-        || die "${EXIT_ROLLBACK_FAILED}" "cannot determine the signal-cli version of ${PREVIOUS_IMAGE}"
+    # Version of the current data, for the safety backup, and the version
+    # the restored data will run with
+    version="${PINNED_VERSION}"
+    sha256="${PINNED_SHA256}"
+    if ((local_images)); then
+        image_exists "${PREVIOUS_IMAGE}" || die "${EXIT_ROLLBACK_FAILED}" "no previous image (${PREVIOUS_IMAGE}) found"
+        prev_pin="$(image_pin "${PREVIOUS_IMAGE}")" \
+            || die "${EXIT_ROLLBACK_FAILED}" "cannot determine the signal-cli version of ${PREVIOUS_IMAGE}"
+    else
+        image="$(configured_image)"
+        prev_pin="${PINNED_VERSION} ${PINNED_SHA256}"
+        if image_exists "${image}" && pin="$(image_pin "${image}" 2>/dev/null)"; then
+            prev_pin="${pin}"
+            version="${pin% *}"
+            sha256="${pin#* }"
+        fi
+    fi
     prev_version="${prev_pin% *}"
     if [[ -f "${data_dir}/signal-cli.version" ]]; then
         backup_version="$(sed -n 's/^SIGNAL_CLI_VERSION=\(.*\)$/\1/p' "${data_dir}/signal-cli.version")"
         if [[ "${backup_version}" != "${prev_version}" ]]; then
-            log "WARNING: backup was taken with signal-cli ${backup_version}, previous image is ${prev_version}"
+            log "WARNING: backup was taken with signal-cli ${backup_version}, the restored data will run with ${prev_version}"
         fi
     fi
 
-    log "rolling back to the previous signal-cli image AND restoring data from ${data_dir}"
+    if ((local_images)); then
+        log "rolling back to the previous signal-cli image AND restoring data from ${data_dir}"
+    else
+        log "restoring data from ${data_dir} (published images: the image stays ${image})"
+    fi
     if [[ -n "${services}" ]]; then
         compose stop || die "${EXIT_ROLLBACK_FAILED}" "stopping services failed"
     fi
     log "backing up the current data before restoring"
-    backup_volumes "-pre-rollback" "${PINNED_VERSION}" "${PINNED_SHA256}" \
+    backup_volumes "-pre-rollback" "${version}" "${sha256}" \
         || die "${EXIT_ROLLBACK_FAILED}" "safety backup failed, nothing restored"
     restore_volumes "${data_dir}"
-    pin_previous_image || die "${EXIT_ROLLBACK_FAILED}" "restoring the previous image failed"
+    if ((local_images)); then
+        pin_previous_image || die "${EXIT_ROLLBACK_FAILED}" "restoring the previous image failed"
+    fi
     if [[ -z "${services}" ]]; then
         log "the stack was not running; leaving it stopped"
     else
         start_services "${services}" || die "${EXIT_ROLLBACK_FAILED}" "starting services failed"
         wait_healthy "${services}" || die "${EXIT_ROLLBACK_FAILED}" "the Signal side is not healthy after the rollback"
     fi
-    log "rollback with data succeeded, now on signal-cli $(pinned SIGNAL_CLI_VERSION)"
+    if ((local_images)); then
+        log "rollback with data succeeded, now on signal-cli $(pinned SIGNAL_CLI_VERSION)"
+    else
+        log "data restore succeeded, running signal-cli ${prev_version}"
+    fi
 }
 
 cmd_backup() {
