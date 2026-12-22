@@ -302,10 +302,18 @@ async def test_reply_resolved_to_counterpart(bridge, sides):
     await forward(bridge, signal, reply)
     assert telegram.sent[0].message.reply_to == original.source
     # Replying on Telegram to the forwarded message maps to the Signal original
-    tg_reply = tg_msg("more", reply_to=telegram.sent[0].refs[0])
+    tg_reply = tg_msg(
+        "more", reply_to=telegram.sent[0].refs[0], reply_preview="Bob: answer"
+    )
     await forward(bridge, telegram, tg_reply)
     assert signal.sent[1].message.reply_to is not None
     assert signal.sent[1].message.reply_to.message_id == reply.source.message_id
+    # The quote shows the original Signal text, without the sender prefix
+    assert signal.sent[1].message.quote_text == "answer"
+    # A reply to a Telegram original keeps its text as is
+    tg_reply2 = tg_msg("again", reply_to=original.source, reply_preview="question")
+    await forward(bridge, telegram, tg_reply2)
+    assert signal.sent[2].message.quote_text == "question"
 
 
 async def test_unknown_reply_target_falls_back_to_quote(bridge, sides, caplog):

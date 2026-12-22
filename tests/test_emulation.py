@@ -304,6 +304,33 @@ def test_build_outgoing_reply_fallback_not_used_with_reply_ref() -> None:
     assert msg.text == "Alice: me too"
 
 
+def test_build_outgoing_quote_text() -> None:
+    """With a reply ref, the preview becomes the quote text."""
+    event = make_event(text="me too", reply_preview="I like\npizza")
+    assert build(event, reply_to=TARGET_REF).quote_text == "I like pizza"
+    assert build(event).quote_text is None
+    assert build(make_event(text="x"), reply_to=TARGET_REF).quote_text is None
+
+
+def test_build_outgoing_quote_text_of_bridged_message() -> None:
+    """The sender prefix of a forwarded message is not part of the quote."""
+    event = make_event(text="yes", reply_preview="Carol: Pizza tonight?")
+    msg = build(event, reply_to=TARGET_REF, reply_to_bridged=True)
+    assert msg.quote_text == "Pizza tonight?"
+    media_only = make_event(text="nice", reply_preview="Carol:")
+    assert (
+        build(media_only, reply_to=TARGET_REF, reply_to_bridged=True).quote_text is None
+    )
+
+
+def test_build_outgoing_quote_text_is_shortened() -> None:
+    event = make_event(text="ok", reply_preview="x" * 1000)
+    quote = build(event, reply_to=TARGET_REF).quote_text
+    assert quote is not None
+    assert len(quote) == 300
+    assert quote.endswith("…")
+
+
 def test_build_outgoing_reply_fallback_long_preview() -> None:
     event = make_event(text="ok", reply_preview="x" * 500)
     msg = build(event)

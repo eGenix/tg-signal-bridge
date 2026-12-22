@@ -87,6 +87,8 @@ That's at Main Street 5
 
 The quote is cut at 80 characters.
 
+On Signal, a reply shows the quoted text that comes with it. For replies from Telegram, the bridge sends along the text of the replied-to message, or a short description such as `[photo]` for media without caption, as one line of at most 300 characters. If the replied-to message came from Signal, the quote shows its original text without the sender name the bridge added on Telegram.
+
 ## Media
 
 Photos, videos, GIFs, audio files, voice notes and documents are forwarded natively. Media files only live in a temporary directory during forwarding and are deleted right after delivery. Media from chats which are not part of a pair is never downloaded.

@@ -1019,14 +1019,26 @@ class SignalSide:
             f"{method} failed for all recipients: {sorted(set(failed))}"
         )
 
-    def _quote_params(self, reply_to: MessageRef | None) -> dict[str, Any]:
-        """Map a reply target to quote params."""
+    def _quote_params(
+        self, reply_to: MessageRef | None, quote_text: str | None = None
+    ) -> dict[str, Any]:
+        """Map a reply target to quote params.
+
+        Signal apps show the quoted text sent along with the reply, so a
+        reply without it shows an empty quote; `quote_text` fills it in.
+        """
         if reply_to is None:
             return {}
         timestamp = _ref_timestamp(reply_to)
         if not reply_to.author:
             raise PermanentError(f"reply target without author: {_ref_text(reply_to)}")
-        return {"quoteTimestamp": timestamp, "quoteAuthor": reply_to.author}
+        params: dict[str, Any] = {
+            "quoteTimestamp": timestamp,
+            "quoteAuthor": reply_to.author,
+        }
+        if quote_text:
+            params["quoteMessage"] = quote_text
+        return params
 
     async def send_message(
         self, chat_id: str, message: OutgoingMessage
@@ -1045,7 +1057,7 @@ class SignalSide:
             groupId=chat_id,
             **self._text_params(message),
             attachments=attachments or None,
-            **self._quote_params(message.reply_to),
+            **self._quote_params(message.reply_to, message.quote_text),
         )
         timestamp = result.get("timestamp")  # validated right below
         if not isinstance(timestamp, int) or isinstance(timestamp, bool):

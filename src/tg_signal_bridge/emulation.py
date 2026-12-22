@@ -32,6 +32,7 @@ from .formatting import (
     prefix_message,
     sanitize_name,
     splice_text,
+    strip_sender_prefix,
     utf16_len,
 )
 from .model import (
@@ -75,6 +76,8 @@ ANIMATED_STICKER_SUFFIXES = frozenset({".tgs", ".webm"})
 # Reply fallback
 REPLY_MARKER = "↪ "
 REPLY_PREVIEW_LIMIT = 80
+# Longest quoted text sent along with a reply (Signal shortens it anyway)
+QUOTE_TEXT_LIMIT = 300
 
 OSM_URL = "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}"
 
@@ -449,12 +452,17 @@ def build_outgoing(
     reply_to: MessageRef | None,
     resolve_mention: MentionResolver,
     max_attachment_size: int | None,
+    reply_to_bridged: bool = False,
 ) -> OutgoingMessage:
     """Build the message to send to `target` for a new message event.
 
     `reply_to` is the counterpart of the replied-to message on the target
     platform, if known. Without it, a known `event.reply_preview` is shown
     as an italic "↪ preview" line between the sender name and the text.
+    With it, the preview becomes the `quote_text` of the message, for
+    platforms which show the quoted text from the reply itself (Signal);
+    `reply_to_bridged` says that the replied-to message was forwarded by
+    the bridge, so that its sender prefix gets removed from the quote.
 
     `resolve_mention` maps a mentioned user to the corresponding user on
     the target platform (or None). `max_attachment_size` is the largest
@@ -515,7 +523,20 @@ def build_outgoing(
         mentions=mentions,
         attachments=attachments,
         reply_to=reply_to,
+        quote_text=_quote_text(event.reply_preview, reply_to, reply_to_bridged),
     )
+
+
+def _quote_text(
+    preview: str | None, reply_to: MessageRef | None, bridged: bool
+) -> str | None:
+    """Return the quote text for a reply to `reply_to`, if known."""
+    if reply_to is None or not preview:
+        return None
+    if bridged:
+        preview = strip_sender_prefix(preview)
+    text = plain_text_preview(preview, QUOTE_TEXT_LIMIT) if preview.strip() else ""
+    return text or None
 
 
 def build_edit(

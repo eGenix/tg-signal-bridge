@@ -365,6 +365,21 @@ def adapt_styles(
     return new_text, new_styles
 
 
+# Sender prefix of a forwarded message: the name, a colon and a space or a
+# line break (or nothing, for media without caption)
+_SENDER_PREFIX_RE = re.compile(r"[^\n]*?:(?: |\n|$)")
+
+
+def strip_sender_prefix(text: str) -> str:
+    """Remove the "Name: " prefix the bridge put in front of `text`.
+
+    Used for the text of forwarded messages, to get back the original
+    text. A name containing ": " itself is cut at its first ": ".
+    """
+    match = _SENDER_PREFIX_RE.match(text)
+    return text[match.end() :] if match else text
+
+
 def plain_text_preview(text: str, limit: int = 80) -> str:
     """Return a single line preview of `text` with at most `limit` characters.
 

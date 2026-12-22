@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Project logo, shown in the README, on the documentation home page and as logo and favicon of the documentation site
 
+### Fixed
+
+- Replies from Telegram showed an empty quote on Signal: the bridge now sends the text of the replied-to message along
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

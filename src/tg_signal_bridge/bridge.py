@@ -1105,6 +1105,7 @@ class Bridge:
         """
         target = event.platform.other
         reply_to = None
+        reply_to_bridged = False
         if event.reply_to is not None:
             reply_to = await self._first_counterpart(pair, event.reply_to, strict=False)
             if reply_to is None:
@@ -1112,10 +1113,13 @@ class Bridge:
                     "Reply target expired/unknown for %s, using quote fallback",
                     safe_event_id(event.event_id),
                 )
+            else:
+                reply_to_bridged = await self.store.is_bridge_message(event.reply_to)
         message = emulation.build_outgoing(
             event,
             target,
             reply_to=reply_to,
+            reply_to_bridged=reply_to_bridged,
             resolve_mention=await self._mention_resolver(event),
             max_attachment_size=self._max_attachment_size(target),
         )

@@ -11,6 +11,7 @@ from tg_signal_bridge.formatting import (
     prefix_message,
     sanitize_name,
     splice_text,
+    strip_sender_prefix,
     utf16_len,
     utf16_slice,
 )
@@ -393,3 +394,17 @@ def test_plain_text_preview_zwj_and_flags() -> None:
     flags = "🇩🇪🇫🇷🇮🇹"
     assert plain_text_preview(flags + "xyz", limit=4) == "🇩🇪…"
     assert plain_text_preview(flags + "xyz", limit=5) == "🇩🇪🇫🇷…"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Carol: Me too!", "Me too!"),
+        ("Carol:\n↪ pizza\nMe too", "↪ pizza\nMe too"),
+        ("Carol:", ""),
+        ("no prefix here", "no prefix here"),
+        ("line one\nCarol: two", "line one\nCarol: two"),
+    ],
+)
+def test_strip_sender_prefix(text: str, expected: str) -> None:
+    assert strip_sender_prefix(text) == expected

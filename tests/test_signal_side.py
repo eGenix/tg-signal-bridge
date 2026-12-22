@@ -565,11 +565,25 @@ async def test_send_text_with_styles_and_mentions(server, side):
     assert params["mentions"] == [f"8:6:{ALICE_UUID}"]
     assert params["quoteTimestamp"] == 1234
     assert params["quoteAuthor"] == BOB_UUID
+    assert "quoteMessage" not in params
     assert params["account"] == ACCOUNT
     assert "attachments" not in params
     assert refs == [
         MessageRef(Platform.SIGNAL, GROUP_ID, str(1_700_000_000_000), ACCOUNT)
     ]
+
+
+async def test_send_reply_with_quote_text(server, side):
+    """The quoted text goes along, so that Signal apps can show it."""
+    message = OutgoingMessage(
+        text="Ann: yes",
+        reply_to=MessageRef(Platform.SIGNAL, GROUP_ID, "1234", BOB_UUID),
+        quote_text="Pizza tonight?",
+    )
+    await side.send_message(GROUP_ID, message)
+    params = server.calls("send")[-1]
+    assert params["quoteMessage"] == "Pizza tonight?"
+    assert params["quoteAuthor"] == BOB_UUID
 
 
 async def test_send_attachments(server, side, tmp_path):

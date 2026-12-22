@@ -288,6 +288,10 @@ class OutgoingMessage:
     mentions: list[Mention] = field(default_factory=list)
     attachments: list[Attachment] = field(default_factory=list)
     reply_to: MessageRef | None = None
+    # Text of the replied-to message (single line, shortened), for sides
+    # whose replies carry the quoted text themselves (Signal); None if
+    # unknown
+    quote_text: str | None = None
     # Stable key of the event this message is sent for (set by the core);
     # sides use it to resume a partially sent multi-part message on retry
     # instead of sending the parts again
