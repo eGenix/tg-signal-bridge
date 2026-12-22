@@ -106,6 +106,12 @@ jobs:
             -e "s/^SIGNAL_CLI_VERSION=.*/SIGNAL_CLI_VERSION=${LATEST}/" \
             -e "s/^SIGNAL_CLI_SHA256=.*/SIGNAL_CLI_SHA256=${sha256}/" \
             "${VERSION_FILE}"
+          # The default signal-cli image in docker-compose.yml follows the pin
+          sed -i -E "s#(image: ghcr\.io/[^/]+/tg-signal-bridge-signal-cli:).*#\1${LATEST}#" docker-compose.yml
+          if ! grep -qE "image: ghcr\.io/[^/]+/tg-signal-bridge-signal-cli:${LATEST//./\\.}$" docker-compose.yml; then
+            echo "::error::Could not update the signal-cli image tag in docker-compose.yml"
+            exit 1
+          fi
           git diff --stat
           echo "sha256=${sha256}" >> "$GITHUB_OUTPUT"
 
@@ -132,7 +138,8 @@ jobs:
 
           - [ ] Check the release notes for breaking changes and a changed Java requirement (see the base image in \`docker/signal-cli/Dockerfile\`)
           - [ ] CI builds the signal-cli image
-          - [ ] After merging: deploy with \`scripts/signal-cli-upgrade.sh upgrade --pinned\`
+          - [ ] After merging, the Docker images workflow publishes \`tg-signal-bridge-signal-cli:${LATEST}\` to ghcr.io
+          - [ ] Deploy: with local builds, \`scripts/signal-cli-upgrade.sh upgrade --pinned\`; with the published images, update the repo, then \`docker compose pull && docker compose up -d\`
           BODY
           gh pr create \
             --base "${GITHUB_REF_NAME}" \

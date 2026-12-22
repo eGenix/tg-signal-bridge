@@ -34,7 +34,7 @@ The helper CLI and the bridge itself (after a supergroup upgrade) change the fil
 | `TGSB_CONFIG` | `/config/bridge.toml` | Path of the config file. |
 | `TGSB_LOG_LEVEL` | `INFO` | Log level: `TRACE`, `DEBUG`, `INFO`, `WARNING` or `ERROR` (case insensitive). |
 
-Put these into `.env` next to `docker-compose.yml`; `.env.example` is a template. The pinned `signal-cli` version does not belong into `.env`, it lives in `docker/signal-cli/signal-cli.version`.
+Put these into `.env` next to `docker-compose.yml`; `.env.example` is a template. `.env` can also set `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml`, which docker compose reads itself, to switch to [locally built images](../getting-started/installation.md#building-the-images-locally). The pinned `signal-cli` version does not belong into `.env`, it lives in `docker/signal-cli/signal-cli.version`.
 
 ## `[bridge]`
 

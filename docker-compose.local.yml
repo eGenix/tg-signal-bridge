@@ -1,0 +1,44 @@
+# Local image builds for tg-signal-bridge
+#
+# Enable this override with a line in .env (paths relative to the project
+# dir, so run docker compose from there; the justfile and the signal-cli
+# upgrade script do this):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml
+#
+# The services then run locally built images instead of the published ones.
+# This mode is needed by scripts/signal-cli-upgrade.sh, which builds each
+# signal-cli version itself and keeps the previous image as rollback target.
+#
+# The pinned signal-cli version and checksum live in
+# docker/signal-cli/signal-cli.version; the image build reads them from
+# there. If SIGNAL_CLI_VERSION / SIGNAL_CLI_SHA256 are set in the shell
+# environment (the justfile and the upgrade script do this), they are passed
+# on as build args, cross-checked and recorded as image labels.
+
+services:
+  signal-cli:
+    # :current is the pinned version; the upgrade script also keeps a
+    # versioned tag and :previous (rollback target)
+    image: tg-signal-bridge/signal-cli:current
+    # Local images are never pulled: the names are not published anywhere,
+    # and a pull would ask Docker Hub for them. `never` builds a missing
+    # image on `up` and does not rebuild on every `up` (unlike `build`).
+    # Rebuild explicitly with `just docker-build` / `docker compose build`.
+    pull_policy: never
+    build:
+      context: docker/signal-cli
+      platforms:
+        - linux/amd64
+      args:
+        - SIGNAL_CLI_VERSION
+        - SIGNAL_CLI_SHA256
+
+  bridge:
+    image: "tg-signal-bridge/bridge:${BRIDGE_VERSION:-latest}"
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: docker/bridge/Dockerfile
+      platforms:
+        - linux/amd64

@@ -18,7 +18,25 @@ The public signing key is in `docker/signal-cli/signal-cli-release-key.asc`.
 
 ## Upgrading `signal-cli`
 
-There are two ways to upgrade, depending on how your deployment follows releases:
+How you upgrade depends on where your images come from (see [Get the images](../getting-started/installation.md#get-the-images)):
+
+- **Published images** (the default): the monthly update workflow pins each new `signal-cli` release in the repository, and the images workflow publishes the matching image. Deploy it by updating your checkout and pulling the image:
+
+    ```bash
+    git pull
+    just docker-pull
+    just run
+    ```
+
+    Wait until the images workflow for the merged commit has finished (Actions → Docker images), otherwise the new tag does not exist yet and the pull fails.
+
+    This path has no automatic backup or rollback. Take a backup first with `just backup`, and to roll back, check out the previous `docker-compose.yml` and run `just run` again.
+
+- **Local builds**: the upgrade script below builds the new image, backs up the data and rolls back automatically if `signal-cli` does not come up healthy. It needs [local builds](../getting-started/installation.md#building-the-images-locally) switched on and refuses to run otherwise, because `docker compose` would keep running the published image.
+
+### The upgrade script
+
+There are two ways to upgrade with the script, depending on how your deployment follows releases:
 
 | Command | Use when |
 | --- | --- |
@@ -64,9 +82,11 @@ All output goes to stderr with UTC timestamps:
 
 ### The deploy lock
 
-The upgrade script holds the lock file `.deploy.lock` in the project directory while it runs. The recipes which build or (re)start the stack (`just setup`, `just run`, `just restart`, `just down`, `just docker-build`) take the same lock and wait up to 15 minutes for a running upgrade to finish. A second upgrade run exits with code 1 right away.
+The upgrade script holds the lock file `.deploy.lock` in the project directory while it runs. The recipes which build or (re)start the stack (`just setup`, `just run`, `just restart`, `just down`, `just docker-pull`, `just docker-build`) take the same lock and wait up to 15 minutes for a running upgrade to finish. A second upgrade run exits with code 1 right away.
 
 ### Monthly cron job
+
+The cron job and the Ansible task below use the upgrade script, so they need [local builds](../getting-started/installation.md#building-the-images-locally). With the published images, run `git pull && just docker-pull && just run` instead, after the merged update has been published (see below).
 
 ```cron
 # m h dom mon dow  command
@@ -118,6 +138,16 @@ On exit code 4, the script logs a hint. Check `just status` and the log; if the 
 | `GITHUB_TOKEN` | (none) | Optional, avoids GitHub API rate limits; passed to curl via a private header file, not on the command line |
 
 ## Upgrading the bridge
+
+With the published images:
+
+```bash
+git pull
+just docker-pull
+just run
+```
+
+`docker-compose.yml` pins the bridge image to the version of your checkout, so updating the checkout selects the new image. With local builds, rebuild instead of pulling:
 
 ```bash
 git pull

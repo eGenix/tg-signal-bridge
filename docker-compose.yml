@@ -2,11 +2,17 @@
 #
 #   docker compose up -d
 #
-# The pinned signal-cli version and checksum live in
-# docker/signal-cli/signal-cli.version; the image build reads them from
-# there. If SIGNAL_CLI_VERSION / SIGNAL_CLI_SHA256 are set in the shell
-# environment (the justfile and scripts/signal-cli-upgrade.sh do this), they
-# are passed on as build args, cross-checked and recorded as image labels.
+# By default, the services run the images published on the GitHub container
+# registry, pinned to the bridge release and the signal-cli version below:
+#
+#   ghcr.io/egenix/tg-signal-bridge:<bridge version>
+#   ghcr.io/egenix/tg-signal-bridge-signal-cli:<signal-cli version>
+#
+# A missing image is pulled on `up`; `docker compose pull` updates them.
+# The tags have to match the project version in pyproject.toml and the
+# pinned version in docker/signal-cli/signal-cli.version (checked by the
+# tests). To build the images locally instead, which the signal-cli upgrade
+# script needs, add docker-compose.local.yml via COMPOSE_FILE in .env.
 # Secrets (e.g. TELEGRAM_BOT_TOKEN) are read from .env, see .env.example.
 
 name: tg-signal-bridge
@@ -27,22 +33,9 @@ x-hardening: &hardening
 services:
   signal-cli:
     <<: *hardening
-    # :current is the pinned version; the upgrade script also keeps a
-    # versioned tag and :previous (rollback target)
-    image: tg-signal-bridge/signal-cli:current
+    image: ghcr.io/egenix/tg-signal-bridge-signal-cli:0.14.10
     platform: linux/amd64
-    # Images are only ever built locally: `never` builds a missing image on
-    # `up`, never pulls (also not via `docker compose pull`) and does not
-    # rebuild on every `up` (unlike `build`). Rebuild explicitly with
-    # `just docker-build` / `docker compose build`.
-    pull_policy: never
-    build:
-      context: docker/signal-cli
-      platforms:
-        - linux/amd64
-      args:
-        - SIGNAL_CLI_VERSION
-        - SIGNAL_CLI_SHA256
+    pull_policy: missing
     restart: unless-stopped
     # The JSON-RPC port is only reachable from the project network, it is
     # never published on the host
@@ -75,11 +68,9 @@ services:
 
   bridge:
     <<: *hardening
-    image: "tg-signal-bridge/bridge:${BRIDGE_VERSION:-latest}"
-    pull_policy: never
-    build:
-      context: .
-      dockerfile: docker/bridge/Dockerfile
+    image: ghcr.io/egenix/tg-signal-bridge:0.1.0
+    platform: linux/amd64
+    pull_policy: missing
     restart: unless-stopped
     command: ["run"]
     # Note: `docker compose config` and `docker inspect` show these values,

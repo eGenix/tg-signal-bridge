@@ -31,7 +31,7 @@ You need an AMD64 Linux host with Docker and the compose plugin, [just](https://
 ```bash
 git clone https://github.com/egenix/tg-signal-bridge.git
 cd tg-signal-bridge
-just docker-build
+just docker-pull                          # published images from ghcr.io
 just setup                                # creates .env (put TELEGRAM_BOT_TOKEN into it) and the config
 just tgsb config set-account +4915112345678
 just tgsb signal register +4915112345678  # then: just tgsb signal verify +4915112345678 CODE
@@ -40,6 +40,8 @@ just tgsb pairs add family --telegram-chat-id -1001234567890 --signal-group-id Q
 just tgsb pairs remove example
 just restart
 ```
+
+The images are `ghcr.io/egenix/tg-signal-bridge` and `ghcr.io/egenix/tg-signal-bridge-signal-cli`; you can also build them locally.
 
 The [installation guide](https://egenix.github.io/tg-signal-bridge/getting-started/installation/) explains each step, including the bot's privacy mode and admin rights, the Signal captcha and how to find the chat and group IDs.
 

@@ -100,59 +100,11 @@ jobs:
   images:
     name: Publish container images
     needs: [verify, dist]
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        include:
-          - image: tg-signal-bridge
-            context: .
-            file: docker/bridge/Dockerfile
-          - image: tg-signal-bridge-signal-cli
-            context: docker/signal-cli
-            file: docker/signal-cli/Dockerfile
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      # The signal-cli Dockerfile reads docker/signal-cli/signal-cli.version
-      # itself; the build args only record the pinned version as image labels
-      # and are cross-checked against the file during the build.
-      - name: Read pinned signal-cli version
-        id: signal-cli
-        run: grep -E '^SIGNAL_CLI_(VERSION|SHA256)=' docker/signal-cli/signal-cli.version >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-          labels: |
-            org.opencontainers.image.title=${{ matrix.image }}
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            SIGNAL_CLI_VERSION=${{ steps.signal-cli.outputs.SIGNAL_CLI_VERSION }}
-            SIGNAL_CLI_SHA256=${{ steps.signal-cli.outputs.SIGNAL_CLI_SHA256 }}
-          provenance: true
-          sbom: true
+    # The $/ self-repository syntax is not supported by actionlint yet
+    uses: ./.github/workflows/docker.yml  # zizmor: ignore[self-repository]
 
   pypi:
     name: Publish to PyPI

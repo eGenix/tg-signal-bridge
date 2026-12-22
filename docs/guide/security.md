@@ -43,6 +43,7 @@ The config file and the status file are written with mode `0600`, since they con
 
 - Both containers run as an unprivileged user (UID 10001) with a read-only root file system, all capabilities dropped and `no-new-privileges` set.
 - The `signal-cli` JSON-RPC port is only reachable inside the project's Docker network. It is never published on the host. Keep it that way: anyone who can reach it controls the Signal account.
+- The published images are built by a GitHub Actions workflow in this repository, without a build cache, and come with build provenance and an SBOM attestation. `docker-compose.yml` pins them by version tag; if you prefer not to depend on the registry, [build the images locally](../getting-started/installation.md#building-the-images-locally).
 - The `signal-cli` image is built from the pinned release tarball, whose SHA-256 checksum is verified during the build. The upgrade script and the update workflow also check the digest GitHub publishes and the release signature against the pinned signing key of the `signal-cli` author (fingerprint `FA10826A74907F9EC6BBB7FC2BA2CD21B5B09570`).
 - All base images are pinned by digest.
 - Both containers have memory, CPU and process limits.

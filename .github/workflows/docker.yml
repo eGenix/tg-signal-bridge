@@ -1,0 +1,126 @@
+name: Docker images
+
+# Builds the container images and publishes them on the GitHub container
+# registry:
+#
+#   ghcr.io/<owner>/tg-signal-bridge             bridge
+#   ghcr.io/<owner>/tg-signal-bridge-signal-cli  signal-cli
+#
+# Tags:
+#   - bridge: X.Y.Z, X.Y and latest for releases (called by release.yml on
+#     v* tags); main and sha-<commit> for pushes to main
+#   - signal-cli: the pinned signal-cli version (from
+#     docker/signal-cli/signal-cli.version) and, for main, latest; rebuilt
+#     on releases and on pushes to main, e.g. after merging a pin update
+#
+# Note: a manual run on an older release tag moves the bridge latest tag
+# back to that release.
+#
+# Images are only pushed for main and v* tags; a manual run on another
+# branch only builds them.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "docker/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "README.md"
+      - "LICENSE.md"
+      - ".github/workflows/docker.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Build and push ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: tg-signal-bridge
+            context: .
+            file: docker/bridge/Dockerfile
+          - image: tg-signal-bridge-signal-cli
+            context: docker/signal-cli
+            file: docker/signal-cli/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The signal-cli Dockerfile reads docker/signal-cli/signal-cli.version
+      # itself; the build args only record the pinned version as image labels
+      # and are cross-checked against the file during the build.
+      - name: Read pinned signal-cli version
+        id: signal-cli
+        run: grep -E '^SIGNAL_CLI_(VERSION|SHA256)=' docker/signal-cli/signal-cli.version >> "$GITHUB_OUTPUT"
+      - name: Decide whether to push
+        id: push
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "${REF}" in
+            refs/heads/main | refs/tags/v*) echo "push=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "push=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        if: steps.push.outputs.push == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image metadata (bridge)
+        id: meta-bridge
+        if: matrix.image == 'tg-signal-bridge'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch
+            type=sha,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+      - name: Image metadata (signal-cli)
+        id: meta-signal-cli
+        if: matrix.image == 'tg-signal-bridge-signal-cli'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ steps.signal-cli.outputs.SIGNAL_CLI_VERSION }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+            org.opencontainers.image.version=${{ steps.signal-cli.outputs.SIGNAL_CLI_VERSION }}
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: ${{ steps.push.outputs.push == 'true' }}
+          # No build cache for published images
+          tags: ${{ steps.meta-bridge.outputs.tags || steps.meta-signal-cli.outputs.tags }}
+          labels: ${{ steps.meta-bridge.outputs.labels || steps.meta-signal-cli.outputs.labels }}
+          build-args: |
+            SIGNAL_CLI_VERSION=${{ steps.signal-cli.outputs.SIGNAL_CLI_VERSION }}
+            SIGNAL_CLI_SHA256=${{ steps.signal-cli.outputs.SIGNAL_CLI_SHA256 }}
+          provenance: true
+          sbom: true

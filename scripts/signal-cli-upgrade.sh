@@ -7,6 +7,9 @@
 #
 # Images: tg-signal-bridge/signal-cli:current is what docker compose runs,
 # :<version> tags each built version and :previous is the rollback target.
+# This needs the local image builds of docker-compose.local.yml, enabled in
+# .env with COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml; upgrade
+# and rollback refuse to run with the published images.
 #
 # Usage:
 #   signal-cli-upgrade.sh upgrade [VERSION | --pinned] [--force] [--keep N]
@@ -98,7 +101,6 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 readonly SCRIPT_DIR ROOT_DIR
 readonly MAIN_PID="${BASHPID}"
-readonly COMPOSE_FILE="${ROOT_DIR}/docker-compose.yml"
 readonly VERSION_FILE="${ROOT_DIR}/docker/signal-cli/signal-cli.version"
 readonly SIGNING_KEY_FILE="${ROOT_DIR}/docker/signal-cli/signal-cli-release-key.asc"
 # Shared with the justfile recipes which build or start the stack
@@ -237,16 +239,38 @@ detect_bridge_tag() {
 }
 
 # docker compose with the pinned versions exported, so that builds record
-# them as image labels (the Dockerfile cross-checks them with the version file)
+# them as image labels (the Dockerfile cross-checks them with the version file).
+# It runs in the project dir, where compose finds docker-compose.yml and the
+# COMPOSE_FILE setting of .env, whose relative paths resolve against the
+# working dir.
 compose() {
-    BRIDGE_VERSION="${BRIDGE_VERSION:-${BRIDGE_TAG:-$(pyproject_version)}}" \
-        SIGNAL_CLI_VERSION="$(pinned SIGNAL_CLI_VERSION)" \
-        SIGNAL_CLI_SHA256="$(pinned SIGNAL_CLI_SHA256)" \
-        docker compose \
-        --project-name "${PROJECT}" \
-        --project-directory "${ROOT_DIR}" \
-        --file "${COMPOSE_FILE}" \
-        "$@"
+    (
+        cd -- "${ROOT_DIR}" || exit 1
+        BRIDGE_VERSION="${BRIDGE_VERSION:-${BRIDGE_TAG:-$(pyproject_version)}}" \
+            SIGNAL_CLI_VERSION="$(pinned SIGNAL_CLI_VERSION)" \
+            SIGNAL_CLI_SHA256="$(pinned SIGNAL_CLI_SHA256)" \
+            docker compose \
+            --project-name "${PROJECT}" \
+            --project-directory "${ROOT_DIR}" \
+            "$@"
+    )
+}
+
+# Image the signal-cli service runs, as configured (empty if unknown)
+configured_image() {
+    compose config --images signal-cli 2>/dev/null | head -n 1 || true
+}
+
+# Upgrade and rollback build and retag local images, so the stack has to
+# run them; with the published images, compose would keep using those
+require_local_images() {
+    local image
+    image="$(configured_image)"
+    [[ -n "${image}" ]] || die "${EXIT_ERROR}" \
+        "cannot determine the signal-cli image: docker compose config failed (check .env)"
+    [[ "${image}" == "${CURRENT_IMAGE}" ]] || die "${EXIT_ERROR}" \
+        "signal-cli is configured to run ${image}, not ${CURRENT_IMAGE};" \
+        "enable local builds with COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml in .env"
 }
 
 acquire_lock() {
@@ -418,7 +442,7 @@ fetch_checksum() {
 helper_image() {
     local candidate
     for candidate in "${CURRENT_IMAGE}" "${PREVIOUS_IMAGE}" \
-        "tg-signal-bridge/bridge:${BRIDGE_TAG}"; do
+        "tg-signal-bridge/bridge:${BRIDGE_TAG}" "$(configured_image)"; do
         if image_exists "${candidate}"; then
             printf '%s' "${candidate}"
             return 0
@@ -792,6 +816,7 @@ cmd_upgrade() {
     fi
     acquire_lock
     read_pinned
+    require_local_images
     detect_bridge_tag
     make_work_dir
 
@@ -937,6 +962,7 @@ cmd_rollback() {
     require_tools docker tar
     acquire_lock
     read_pinned
+    require_local_images
     detect_bridge_tag
     services="$(running_services)"
 
@@ -985,7 +1011,7 @@ cmd_rollback() {
 }
 
 cmd_backup() {
-    local services backup_dir keep="" rc=0 pin version sha256
+    local services backup_dir keep="" rc=0 pin version sha256 image
     while (($#)); do
         case "$1" in
             --keep)
@@ -1007,7 +1033,9 @@ cmd_backup() {
     detect_bridge_tag
     version="${PINNED_VERSION}"
     sha256="${PINNED_SHA256}"
-    if pin="$(image_pin "${CURRENT_IMAGE}" 2>/dev/null)"; then
+    # Version of the configured image (local or published), if present
+    image="$(configured_image)"
+    if image_exists "${image}" && pin="$(image_pin "${image}" 2>/dev/null)"; then
         version="${pin% *}"
         sha256="${pin#* }"
     fi
@@ -1070,15 +1098,24 @@ cmd_prune_backups() {
 }
 
 cmd_status() {
-    local latest prev_version cur_pin service status rc=0 running
+    local latest prev_version cur_pin service status rc=0 running configured
     [[ $# -eq 0 ]] || { usage; die "${EXIT_USAGE}" "status takes no arguments"; }
     require_tools docker
     read_pinned
     detect_bridge_tag
     make_work_dir
+    configured="$(configured_image)"
     printf 'pinned signal-cli:   %s\n' "${PINNED_VERSION}"
     printf 'pinned sha256:       %s\n' "${PINNED_SHA256}"
-    if image_exists "${CURRENT_IMAGE}"; then
+    if [[ "${configured}" != "${CURRENT_IMAGE}" ]]; then
+        # Published images (or unknown): no local current/previous images
+        if image_exists "${configured}"; then
+            cur_pin="$(image_pin "${configured}" 2>/dev/null || echo unknown)"
+            printf 'configured image:    %s (signal-cli %s)\n' "${configured}" "${cur_pin% *}"
+        else
+            printf 'configured image:    %s (not pulled)\n' "${configured:-unknown}"
+        fi
+    elif image_exists "${CURRENT_IMAGE}"; then
         cur_pin="$(image_pin "${CURRENT_IMAGE}" 2>/dev/null || echo unknown)"
         printf 'current image:       %s (signal-cli %s)\n' "${CURRENT_IMAGE}" "${cur_pin% *}"
         if [[ "${cur_pin}" != "${PINNED_VERSION} ${PINNED_SHA256}" ]]; then
@@ -1087,11 +1124,13 @@ cmd_status() {
     else
         printf 'current image:       %s (not built)\n' "${CURRENT_IMAGE}"
     fi
-    if image_exists "${PREVIOUS_IMAGE}"; then
-        prev_version="$(image_pin "${PREVIOUS_IMAGE}" 2>/dev/null || echo unknown)"
-        printf 'previous image:      %s (signal-cli %s)\n' "${PREVIOUS_IMAGE}" "${prev_version% *}"
-    else
-        printf 'previous image:      none\n'
+    if [[ "${configured}" == "${CURRENT_IMAGE}" ]]; then
+        if image_exists "${PREVIOUS_IMAGE}"; then
+            prev_version="$(image_pin "${PREVIOUS_IMAGE}" 2>/dev/null || echo unknown)"
+            printf 'previous image:      %s (signal-cli %s)\n' "${PREVIOUS_IMAGE}" "${prev_version% *}"
+        else
+            printf 'previous image:      none\n'
+        fi
     fi
     if command -v curl >/dev/null 2>&1 && latest="$(latest_release 2>/dev/null)"; then
         printf 'latest release:      %s\n' "${latest}"

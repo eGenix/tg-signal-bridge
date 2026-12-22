@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Container images published on the GitHub container registry by a new images workflow, on releases, pushes to `main` and manual runs: `ghcr.io/egenix/tg-signal-bridge` and `ghcr.io/egenix/tg-signal-bridge-signal-cli`
+- `docker-compose.local.yml` override for locally built images, switched on via `COMPOSE_FILE` in `.env`
+- `just docker-pull` recipe
+
+### Changed
+
+- `docker-compose.yml` uses the published images by default, pinned to the bridge version and the pinned `signal-cli` version
+- The `signal-cli` image is tagged with the `signal-cli` version instead of the bridge version
+- The `signal-cli` upgrade and rollback commands require local image builds and refuse to run with the published images
+- The monthly `signal-cli` update pull request also updates the image tag in `docker-compose.yml`
+
+### Upgrade notes
+
+- Existing deployments switch to the published images on the next `just run`, since `just setup` does not change an existing `.env`. To keep building the images locally, e.g. for the `signal-cli` upgrade script and its cron job, add `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml` to `.env` before restarting.
+
 ## [0.1.0] - 2026-12-21
 
 Initial release.

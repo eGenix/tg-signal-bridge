@@ -3,7 +3,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set positional-arguments
 
-# Project version (single source: pyproject.toml), used for the bridge image tag
+# Project version (single source: pyproject.toml), used for the locally built
+# bridge image tag
 export BRIDGE_VERSION := `sed -n 's/^version *= *"\([^"]*\)".*/\1/p' pyproject.toml | head -n 1`
 
 # Pinned signal-cli version (single source: docker/signal-cli/signal-cli.version).
@@ -96,7 +97,11 @@ restart:
 down:
     {{locked_compose}} down
 
-# Build the container images
+# Pull the published container images (default image source)
+docker-pull:
+    {{locked_compose}} pull
+
+# Build the container images (local builds, see docker-compose.local.yml)
 docker-build:
     {{locked_compose}} build
 

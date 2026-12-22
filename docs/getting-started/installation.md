@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- A Linux host on AMD64 (x86-64) with Docker and the Docker Compose plugin; the `signal-cli` image is built for `linux/amd64` only
+- A Linux host on AMD64 (x86-64) with Docker and the Docker Compose plugin; the images are built for `linux/amd64` only
 - [just](https://just.systems/), which runs the recipes used throughout these docs, and `flock` (from util-linux)
 - git
 - A Telegram account to create the bot with
@@ -25,7 +25,32 @@ git clone https://github.com/egenix/tg-signal-bridge.git
 cd tg-signal-bridge
 ```
 
-## Build the images
+## Get the images
+
+The bridge runs two container images. By default, it uses the images published on the GitHub container registry:
+
+| Image | Contents | Tags |
+| --- | --- | --- |
+| [`ghcr.io/egenix/tg-signal-bridge`](https://github.com/egenix/tg-signal-bridge/pkgs/container/tg-signal-bridge) | the bridge and the `tgsb` CLI | bridge version (`0.1.0`), minor version (`0.1`), `latest` (newest release), `main` and `sha-<commit>` (development builds) |
+| [`ghcr.io/egenix/tg-signal-bridge-signal-cli`](https://github.com/egenix/tg-signal-bridge/pkgs/container/tg-signal-bridge-signal-cli) | `signal-cli`, built from the pinned release | `signal-cli` version (`0.14.10`), `latest` (newest build from `main`) |
+
+`docker-compose.yml` pins both images: the bridge image to the version of your checkout, the `signal-cli` image to the version pinned in `docker/signal-cli/signal-cli.version`. Pull them with:
+
+```bash
+just docker-pull
+```
+
+`docker compose up` also pulls an image if it is missing. The images are built by a GitHub Actions workflow and come with build provenance and an SBOM attestation. See [Container images](../development.md#container-images) for how and when they are built.
+
+### Building the images locally
+
+Instead of pulling the published images, you can build them yourself. This is needed for the [`signal-cli` upgrade script](../guide/operations.md#upgrading-signal-cli), which builds each new `signal-cli` version itself and keeps the previous image for rollbacks. Local builds are switched on by this line in `.env`, which `just setup` creates (see [below](#create-env-and-the-config-file)); it is in `.env.example` already, commented out:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml
+```
+
+Then build the images:
 
 ```bash
 just docker-build
@@ -36,7 +61,11 @@ This builds two images:
 - `tg-signal-bridge/bridge:<version>`, the bridge and the `tgsb` CLI
 - `tg-signal-bridge/signal-cli:current`, built from the pinned `signal-cli` release, whose checksum is verified during the build
 
-The base images are pinned by digest. Both services have `pull_policy: never`: the images are always built locally and `docker compose pull` never fetches them. `docker compose up` builds an image only if it is missing, so after updating the code run `just docker-build` before `just run`.
+In this mode, both services have `pull_policy: never`: the images are always built locally and `docker compose pull` never fetches them. `docker compose up` builds an image only if it is missing, so after updating the code run `just docker-build` before `just run`.
+
+`COMPOSE_FILE` uses paths relative to the project directory, so run plain `docker compose` commands from there. The recipes and the upgrade script do this for you.
+
+The base images are pinned by digest in both cases.
 
 ## Create `.env` and the config file
 
@@ -61,6 +90,8 @@ TELEGRAM_BOT_TOKEN=123456789:replace-with-your-bot-token
 # Log level: TRACE, DEBUG, INFO, WARNING, ERROR
 TGSB_LOG_LEVEL=INFO
 ```
+
+It also holds the `COMPOSE_FILE` line which switches on [local image builds](#building-the-images-locally), commented out by default.
 
 You get the bot token in the [Telegram setup](telegram-setup.md). Note that `docker compose config` and `docker inspect` show these values, including the token.
 
@@ -90,6 +121,8 @@ Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal
 | Recipe | Does |
 | --- | --- |
 | `just setup` | Create `.env` and the example config |
+| `just docker-pull` | Pull the published images |
+| `just docker-build` | Build the images locally (with local builds switched on) |
 | `just run` | Start the stack in the background |
 | `just restart` | Restart the bridge, e.g. to apply config changes |
 | `just down` | Stop and remove the containers, keeping the volumes |
@@ -98,8 +131,8 @@ Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal
 | `just compose ARGS` | Run any `docker compose` command, e.g. `just compose ps` |
 | `just status` | Show versions, service health and recent backups |
 
-`just setup`, `run`, `restart`, `down` and `docker-build` share the lock file `.deploy.lock` with the upgrade script, so they wait for a running upgrade to finish. Run the recipes and the upgrade script as the same user, which needs write access to the project directory.
+`just setup`, `run`, `restart`, `down`, `docker-pull` and `docker-build` share the lock file `.deploy.lock` with the upgrade script, so they wait for a running upgrade to finish. Run the recipes and the upgrade script as the same user, which needs write access to the project directory.
 
-Plain `docker compose` commands work as well. The recipes additionally tag the bridge image with the project version, record the pinned `signal-cli` version as image labels and take the deploy lock.
+Plain `docker compose` commands work as well. The recipes additionally take the deploy lock and, for local builds, tag the bridge image with the project version and record the pinned `signal-cli` version as image labels.
 
 Next: [Telegram setup](telegram-setup.md).

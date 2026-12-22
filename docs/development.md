@@ -38,7 +38,8 @@ docker/signal-cli/     signal-cli image, entrypoint, health check, pinned versio
 scripts/               signal-cli upgrade, rollback and backup script
 tools/                 docs asset fetcher, changelog section extractor
 docs/                  this documentation (Zensical)
-docker-compose.yml     deployment
+docker-compose.yml     deployment, with the published images
+docker-compose.local.yml  override for locally built images
 justfile               task recipes
 ```
 
@@ -103,7 +104,7 @@ The API reference is generated from the docstrings. When adding a module, add a 
 
 ## Releases
 
-1. Bump the version in `pyproject.toml` and `src/tg_signal_bridge/__init__.py`.
+1. Bump the version in `pyproject.toml` and `src/tg_signal_bridge/__init__.py`, and the bridge image tag in `docker-compose.yml` (a test checks that they match).
 2. Move the "Unreleased" entries in `CHANGELOG.md` into a new version section with the release date.
 3. Commit, tag with `vX.Y.Z` and push the tag:
 
@@ -112,8 +113,33 @@ The API reference is generated from the docstrings. When adding a module, add a 
     git push origin v0.2.0
     ```
 
-The release workflow checks that the tag matches both version strings, runs the tests, builds the Python distributions and the container images and creates a GitHub release with the changelog section as release notes. The images are published to the GitHub container registry as `ghcr.io/egenix/tg-signal-bridge` and `ghcr.io/egenix/tg-signal-bridge-signal-cli`, tagged `X.Y.Z` and `X.Y`.
+The release workflow checks that the tag matches both version strings, runs the tests, builds the Python distributions, creates a GitHub release with the changelog section as release notes and publishes the container images (see below).
 
 To publish the Python distribution by hand, e.g. to test the packaging, set `UV_PUBLISH_TOKEN` and run `just publish-test` (TestPyPI) or `just publish` (PyPI). Both build a fresh distribution first.
 
-A monthly workflow checks for new `signal-cli` releases, verifies the digest and the release signature and opens a pull request updating `docker/signal-cli/signal-cli.version`. Deployments which follow the repository deploy the merged pin with `just signal-upgrade --pinned`.
+A monthly workflow checks for new `signal-cli` releases, verifies the digest and the release signature and opens a pull request updating `docker/signal-cli/signal-cli.version` and the `signal-cli` image tag in `docker-compose.yml`. After merging, the images workflow publishes the new `signal-cli` image. Deployments which follow the repository deploy it with `just docker-pull && just run` (published images) or `just signal-upgrade --pinned` (local builds).
+
+## Container images
+
+The workflow `.github/workflows/docker.yml` builds both images for `linux/amd64` and publishes them on the GitHub container registry, with build provenance and an SBOM attestation:
+
+| Image | Built from |
+| --- | --- |
+| `ghcr.io/egenix/tg-signal-bridge` | `docker/bridge/Dockerfile`, context: project root |
+| `ghcr.io/egenix/tg-signal-bridge-signal-cli` | `docker/signal-cli/Dockerfile`, context: `docker/signal-cli` |
+
+It runs on these events:
+
+| Event | Bridge image tags | `signal-cli` image tags |
+| --- | --- | --- |
+| Release tag `vX.Y.Z` (called by the release workflow) | `X.Y.Z`, `X.Y`, `latest` | pinned `signal-cli` version |
+| Push to `main` touching the code, `docker/`, the dependencies or the workflow | `main`, `sha-<commit>` | pinned `signal-cli` version, `latest` |
+| Manual run (Actions → Docker images → Run workflow) | as for the ref it runs on | as for the ref it runs on |
+
+Images are only pushed for `main` and release tags. The `signal-cli` `latest` tag only moves with `main`. A manual run on an older release tag moves the bridge `latest` tag back to that release, so only rerun the newest one. A manual run on another branch builds the images without pushing them, e.g. to test a Dockerfile change. The images use no build cache, so every build starts from the pinned base images.
+
+The `signal-cli` image is tagged with the `signal-cli` version, not the bridge version, since `signal-cli` gets upgraded monthly, independently of bridge releases. Rebuilding a `signal-cli` version, e.g. on the next push to `main`, replaces the image under the same tag with one using the current base image.
+
+`docker-compose.yml` pins the images the deployments use. The tests check that its tags match the project version and the pinned `signal-cli` version. `docker-compose.local.yml` switches a deployment to locally built images; CI validates both compose configurations and builds both images on every pull request.
+
+New packages on the GitHub container registry are private. Make both packages public in their package settings once, so that deployments can pull them without logging in.
