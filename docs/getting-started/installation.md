@@ -32,7 +32,7 @@ The bridge runs two container images. By default, it uses the images published o
 | Image | Contents | Tags |
 | --- | --- | --- |
 | [`ghcr.io/egenix/tg-signal-bridge`](https://github.com/egenix/tg-signal-bridge/pkgs/container/tg-signal-bridge) | the bridge and the `tgsb` CLI | bridge version (`0.2.0`), minor version (`0.2`), `latest` (newest release), `main` and `sha-<commit>` (development builds) |
-| [`ghcr.io/egenix/tg-signal-bridge-signal-cli`](https://github.com/egenix/tg-signal-bridge/pkgs/container/tg-signal-bridge-signal-cli) | `signal-cli`, built from the pinned release | `signal-cli` version (`0.14.10`), `latest` (newest build from `main`) |
+| [`ghcr.io/egenix/tg-signal-bridge-signal-cli`](https://github.com/egenix/tg-signal-bridge/pkgs/container/tg-signal-bridge-signal-cli) | `signal-cli`, built from the pinned release | `signal-cli` version (`0.14.11`), `latest` (newest build from `main`) |
 
 `docker-compose.yml` pins both images: the bridge image to the version of your checkout, the `signal-cli` image to the version pinned in `docker/signal-cli/signal-cli.version`. Pull them with:
 

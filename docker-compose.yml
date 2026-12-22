@@ -33,7 +33,7 @@ x-hardening: &hardening
 services:
   signal-cli:
     <<: *hardening
-    image: ghcr.io/egenix/tg-signal-bridge-signal-cli:0.14.10
+    image: ghcr.io/egenix/tg-signal-bridge-signal-cli:0.14.11
     platform: linux/amd64
     pull_policy: missing
     restart: unless-stopped
