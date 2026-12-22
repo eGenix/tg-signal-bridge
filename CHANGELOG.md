@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - Container images published on the GitHub container registry by a new images workflow, on releases, pushes to `main` and manual runs: `ghcr.io/egenix/tg-signal-bridge` and `ghcr.io/egenix/tg-signal-bridge-signal-cli`
@@ -51,5 +53,6 @@ Initial release.
 - Monthly workflow proposing `signal-cli` updates
 - Documentation site
 
-[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/egenix/tg-signal-bridge/releases/tag/v0.1.0

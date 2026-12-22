@@ -68,7 +68,7 @@ services:
 
   bridge:
     <<: *hardening
-    image: ghcr.io/egenix/tg-signal-bridge:0.1.0
+    image: ghcr.io/egenix/tg-signal-bridge:0.2.0
     platform: linux/amd64
     pull_policy: missing
     restart: unless-stopped
