@@ -25,6 +25,11 @@ logging.addLevelName(TRACE, "TRACE")
 #: Environment variable selecting the log level
 LOG_LEVEL_ENV = "TGSB_LOG_LEVEL"
 
+#: Environment variable with the command which runs the helper CLI, used in
+#: the hints printed and logged for the user (the compose setup sets it to
+#: `just tgsb`, so the hints can be copied and pasted on the host)
+COMMAND_ENV = "TGSB_COMMAND"
+
 #: Level names accepted by `setup_logging()`
 LEVELS: dict[str, int] = {
     "TRACE": TRACE,
@@ -33,6 +38,16 @@ LEVELS: dict[str, int] = {
     "WARNING": logging.WARNING,
     "ERROR": logging.ERROR,
 }
+
+
+def cli_command(args: str) -> str:
+    """Return the command line running the helper CLI with `args`, for hints.
+
+    Uses the command from `TGSB_COMMAND` (default: `tgsb`).
+    """
+    prefix = os.environ.get(COMMAND_ENV, "").strip() or "tgsb"
+    return f"{prefix} {args}"
+
 
 #: Chatty third party loggers which get quieted down
 NOISY_LOGGERS = ("httpx", "httpcore", "telegram", "apscheduler", "aiosqlite")

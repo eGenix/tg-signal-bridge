@@ -33,6 +33,8 @@ The helper CLI and the bridge itself (after a supergroup upgrade) change the fil
 | `TELEGRAM_BOT_TOKEN` | (required) | Bot token from @BotFather. Secret. |
 | `TGSB_CONFIG` | `/config/bridge.toml` | Path of the config file. |
 | `TGSB_LOG_LEVEL` | `INFO` | Log level: `TRACE`, `DEBUG`, `INFO`, `WARNING` or `ERROR` (case insensitive). |
+| `TGSB_MEMSWAP_LIMIT` | `mem_limit` (no swap) | Read by docker compose, not the bridge: `-1` allows the containers to swap and silences Docker's swap limit warning on hosts without swap limit support, see [No swap](../getting-started/installation.md#no-swap). |
+| `TGSB_COMMAND` | `tgsb` | Command shown in the hints of the CLI and the log, e.g. `Next: tgsb signal verify ...`. `docker-compose.yml` sets it to `just tgsb`, so the hints can be copied and pasted on the host. |
 
 Put these into `.env` next to `docker-compose.yml`; `.env.example` is a template. `.env` can also set `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml`, which docker compose reads itself, to switch to [locally built images](../getting-started/installation.md#building-the-images-locally). The pinned `signal-cli` version does not belong into `.env`, it lives in `docker/signal-cli/signal-cli.version`.
 
@@ -97,7 +99,7 @@ Content types to forward in both directions. All default to `true`; list only th
 | `stickers` | Stickers. |
 | `reactions` | Reactions. |
 | `edits` | Edits of text and captions. |
-| `deletions` | Deletions (only Signal deletions can be forwarded). |
+| `deletions` | Deletions: Signal deletions and the `/delete` command on Telegram. |
 | `polls` | Polls. |
 | `locations` | Locations and venues. |
 | `contacts` | Shared contacts. |

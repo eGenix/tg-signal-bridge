@@ -183,6 +183,8 @@ class FakeBotApi(BaseRequest):
                     "gifts_from_channels": False,
                 },
             }
+        if method == "getChatAdministrators":
+            return []
         if method == "getChatMember":
             return {"status": "member", "user": BOT_USER}
         if method == "getFile":

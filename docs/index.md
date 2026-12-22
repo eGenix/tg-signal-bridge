@@ -6,7 +6,7 @@ One bridge instance serves any number of *group pairs*. Each pair maps one Teleg
 
 ## Features
 
-- Bidirectional forwarding of text with formatting and mentions, replies, media, reactions, edits and Signal deletions
+- Bidirectional forwarding of text with formatting and mentions, replies, media, reactions, edits and deletions (on Telegram with a `/delete` command)
 - Sender name prefix on every forwarded message, e.g. **Alice:** Hi all
 - Emulation of content without a native counterpart, marked with a short note
     - reactions the other side cannot show become a short reply
@@ -70,7 +70,8 @@ See [Security and privacy](guide/security.md) for details.
 
 ## Next steps
 
-- [Installation](getting-started/installation.md) walks you through the setup.
+- [Getting started](getting-started/index.md) walks you through the setup.
 - The [Tutorial](tutorial.md) shows a complete example with two group pairs.
+- [Bridging several groups](guide/pairs.md) explains how one bridge serves several group pairs.
 - [Content mapping](guide/content-mapping.md) explains what gets forwarded and how.
 - [Known limitations](guide/known-limitations.md) lists what the bridge cannot do.

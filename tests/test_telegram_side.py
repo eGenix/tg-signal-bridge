@@ -1,6 +1,7 @@
 """Tests for the Telegram side, run against a fake Bot API (HTTP layer)."""
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from tg_signal_bridge.model import (
     BridgeEvent,
     ChatMigrated,
     ChatMigratedError,
+    DeleteMessage,
     EditMessage,
     Mention,
     MessageRef,
@@ -921,6 +923,266 @@ async def test_chat_migration(side, events):
     [event] = events
     assert isinstance(event, ChatMigrated)
     assert (event.old_chat_id, event.new_chat_id) == (str(CHAT_ID), str(new_id))
+
+
+### The /delete command
+
+
+def admin_member(user: dict, can_delete: bool = True) -> dict:
+    """Return the JSON of an admin chat member."""
+    return {
+        "status": "administrator",
+        "user": user,
+        "can_be_edited": False,
+        "is_anonymous": False,
+        "can_manage_chat": True,
+        "can_delete_messages": can_delete,
+        "can_manage_video_chats": False,
+        "can_restrict_members": False,
+        "can_promote_members": False,
+        "can_change_info": False,
+        "can_invite_users": True,
+        "can_post_stories": False,
+        "can_edit_stories": False,
+        "can_delete_stories": False,
+    }
+
+
+def delete_command(
+    message_id: int = 6, sender: dict | None = ALICE, text: str = "/delete", **fields
+) -> dict:
+    """Return a `/delete` command replying to Alice's message 5."""
+    fields.setdefault("reply_to_message", message(5, sender=ALICE, text="oops"))
+    return message(message_id, sender=sender, text=text, **fields)
+
+
+def deleted_ids(api: FakeBotApi) -> list[int]:
+    """Return the IDs of the messages the bot deleted, in order."""
+    return [int(c.params["message_id"]) for c in api.calls_to("deleteMessage")]
+
+
+async def test_delete_own_message(side, events, api):
+    """The sender deletes their message everywhere; nothing is forwarded."""
+    await feed(side, 7, message=delete_command())
+    [event] = events
+    assert isinstance(event, DeleteMessage)
+    assert event.event_id == "telegram:update:7"
+    assert event.target == tg_ref(5)
+    assert event.sender.user_id == "111"
+    assert deleted_ids(api) == [6]
+    assert api.calls_to("getChatAdministrators") == []
+
+
+@pytest.mark.parametrize(
+    "text", ["/delete@bridge_bot", "/DELETE", "/delete please", "/delete@Bridge_Bot"]
+)
+async def test_delete_command_variants(side, events, api, text):
+    await feed(side, 7, message=delete_command(text=text))
+    assert [type(e) for e in events] == [DeleteMessage]
+
+
+@pytest.mark.parametrize("text", ["/delete@other_bot", "/deleted", "x /delete"])
+async def test_other_commands_are_forwarded(side, events, api, text):
+    await feed(side, 7, message=delete_command(text=text))
+    [event] = events
+    assert isinstance(event, NewMessage)
+    assert event.text == text
+    assert deleted_ids(api) == []
+
+
+async def test_forwarded_delete_text_is_forwarded(side, events, api):
+    origin = {"type": "user", "date": 1_700_000_000, "sender_user": BOB}
+    await feed(side, 7, message=delete_command(forward_origin=origin))
+    [event] = events
+    assert isinstance(event, NewMessage)
+    assert deleted_ids(api) == []
+
+
+CHANNEL = {"id": -1009876, "type": "channel", "title": "News"}
+ANON = {"id": 1087968824, "is_bot": True, "first_name": "Group"}
+
+
+async def test_delete_of_channel_post(side, events, api):
+    """A channel may delete its own posts; others need admin rights."""
+    post = message(5, sender=ANON, sender_chat=CHANNEL, text="post")
+    await feed(
+        side,
+        7,
+        message=delete_command(sender=ANON, sender_chat=CHANNEL, reply_to_message=post),
+    )
+    assert [type(e) for e in events] == [DeleteMessage]
+    other = {"id": -1005555, "type": "channel", "title": "Other"}
+    await feed(
+        side,
+        8,
+        message=delete_command(sender=ANON, sender_chat=other, reply_to_message=post),
+    )
+    await feed(side, 9, message=delete_command(sender=BOB, reply_to_message=post))
+    assert [type(e) for e in events] == [DeleteMessage]
+    assert deleted_ids(api) == [6]
+
+
+async def test_album_is_flushed_before_delete(side, events, api):
+    """A pending album is forwarded before the deletion."""
+    api.files["a"] = b"x"
+    await feed(side, 1, message=album_part(10, "a"))
+    await feed(side, 2, message=delete_command(text="/delete"))
+    assert [type(e) for e in events] == [NewMessage, DeleteMessage]
+
+
+async def test_delete_not_done_on_telegram_if_sink_fails(api, tmp_path):
+    """If the event cannot be delivered, nothing is deleted on Telegram."""
+
+    async def sink(event: BridgeEvent) -> None:
+        raise RuntimeError("queue broken")
+
+    tg = TelegramSide(
+        "",
+        TelegramSettings(album_delay=0.05),
+        tmp_path / "media",
+        max_download_size=1000,
+        bot=api.make_bot(),
+    )
+    await tg.start(sink)
+    try:
+        with pytest.raises(Exception, match="Failed to deliver"):
+            await feed(tg, 7, message=delete_command())
+    finally:
+        await tg.stop()
+    assert deleted_ids(api) == []
+
+
+async def test_delete_by_other_member_is_refused(side, events, api, caplog):
+    """A member may not delete someone else's message."""
+    with caplog.at_level(logging.INFO):
+        await feed(side, 7, message=delete_command(sender=BOB))
+    assert events == []
+    assert deleted_ids(api) == []
+    assert len(api.calls_to("getChatAdministrators")) == 1
+    assert "Refusing /delete" in caplog.text
+
+
+async def test_delete_by_admin(side, events, api):
+    api.handlers["getChatAdministrators"] = lambda params: [admin_member(BOB)]
+    await feed(side, 7, message=delete_command(sender=BOB))
+    assert [type(e) for e in events] == [DeleteMessage]
+    assert deleted_ids(api) == [6]
+
+
+async def test_delete_by_admin_without_delete_right_is_refused(side, events, api):
+    api.handlers["getChatAdministrators"] = lambda params: [
+        admin_member(BOB, can_delete=False)
+    ]
+    await feed(side, 7, message=delete_command(sender=BOB))
+    assert events == []
+    assert deleted_ids(api) == []
+
+
+async def test_delete_by_owner(side, events, api):
+    api.handlers["getChatAdministrators"] = lambda params: [
+        {"status": "creator", "user": BOB, "is_anonymous": False}
+    ]
+    await feed(side, 7, message=delete_command(sender=BOB))
+    assert [type(e) for e in events] == [DeleteMessage]
+
+
+async def test_delete_by_anonymous_admin(side, events, api):
+    anon = {"id": 1087968824, "is_bot": True, "first_name": "Group"}
+    await feed(side, 7, message=delete_command(sender=anon, sender_chat=GROUP))
+    [event] = events
+    assert event.sender.user_id == str(CHAT_ID)
+    assert deleted_ids(api) == [6]
+
+
+async def test_delete_rights_check_failure_refuses(side, events, api):
+    api.fail("getChatAdministrators", 400, "Bad Request: chat not found")
+    await feed(side, 7, message=delete_command(sender=BOB))
+    assert events == []
+    assert deleted_ids(api) == []
+
+
+async def test_delete_rights_check_transient_error_is_raised(side, events, api):
+    """A network problem makes the batch retry instead of refusing."""
+    api.fail("getChatAdministrators", 502, "Bad Gateway")
+    with pytest.raises(TransientError):
+        await feed(side, 7, message=delete_command(sender=BOB))
+    assert events == []
+
+
+async def test_delete_without_reply_or_of_bot_messages_is_ignored(side, events, api):
+    await feed(side, 7, message=message(6, text="/delete"))
+    bridge_message = message(5, sender=BOT_USER, text="Bob: hi")
+    await feed(side, 8, message=delete_command(reply_to_message=bridge_message))
+    topic_root = message(5, forum_topic_created={"name": "T", "icon_color": 1})
+    await feed(side, 9, message=delete_command(reply_to_message=topic_root))
+    assert events == []
+    assert deleted_ids(api) == []
+
+
+async def test_delete_in_unbridged_chat_is_ignored(side, events, api):
+    """Nobody can use the bot to delete messages in other groups."""
+    side.chat_filter = lambda chat_id: False
+    await feed(side, 7, message=delete_command())
+    assert events == []
+    assert deleted_ids(api) == []
+
+
+async def test_admin_list_is_cached(side, events, api):
+    """A flood of /delete commands costs one admin lookup per chat."""
+    for update_id in range(7, 12):
+        await feed(side, update_id, message=delete_command(update_id + 10, sender=BOB))
+    assert events == []
+    assert len(api.calls_to("getChatAdministrators")) == 1
+
+
+async def test_rights_check_gives_up_after_repeated_transient_errors(
+    side, events, api, caplog
+):
+    """A persistent transient error refuses the command instead of looping."""
+    for _ in range(telegram_side.MAX_SINK_FAILURES):
+        api.fail("getChatAdministrators", 502, "Bad Gateway")
+    for _ in range(telegram_side.MAX_SINK_FAILURES - 1):
+        with pytest.raises(TransientError):
+            await feed(side, 7, message=delete_command(sender=BOB))
+    with caplog.at_level(logging.WARNING):
+        await feed(side, 7, message=delete_command(sender=BOB))
+    assert events == []
+    assert "giving up" in caplog.text
+
+
+async def test_delete_of_automatic_forward_is_refused(side, events, api):
+    """Comments in a discussion group implicitly reply to the channel post."""
+    post = message(
+        5, sender=ANON, sender_chat=CHANNEL, is_automatic_forward=True, text="post"
+    )
+    api.handlers["getChatAdministrators"] = lambda params: [admin_member(BOB)]
+    await feed(side, 7, message=delete_command(sender=BOB, reply_to_message=post))
+    assert events == []
+    assert deleted_ids(api) == []
+
+
+async def test_edited_delete_is_not_a_command(side, events, api):
+    await feed(side, 7, edited_message=delete_command(edit_date=1_700_000_100))
+    [event] = events
+    assert isinstance(event, EditMessage)
+    assert deleted_ids(api) == []
+
+
+async def test_redelivered_delete_keeps_its_event_id(side, events, api):
+    """A batch redelivery emits the same event, which the core de-duplicates."""
+    await feed(side, 7, message=delete_command())
+    await feed(side, 7, message=delete_command())
+    assert [e.event_id for e in events] == ["telegram:update:7"] * 2
+
+
+async def test_delete_on_telegram_is_best_effort(side, events, api, caplog):
+    """A failing deletion of the command is logged; Signal still gets it."""
+    api.fail("deleteMessage", 400, "Bad Request: message can't be deleted")
+    with caplog.at_level(logging.WARNING):
+        await feed(side, 7, message=delete_command())
+    assert [type(e) for e in events] == [DeleteMessage]
+    assert deleted_ids(api) == [6]
+    assert "Could not delete the /delete command 6" in caplog.text
 
 
 async def test_my_chat_member_produces_no_event(side, events):

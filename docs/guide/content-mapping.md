@@ -17,7 +17,7 @@ This page shows how each kind of content travels across the bridge. Each content
 | Animated and video stickers | static thumbnail, else emoji (emulated) | emoji (emulated) |
 | Reactions | native | native if allowed, else emulated |
 | Edits of text and captions | native | native |
-| Deletions | not bridged | native |
+| Deletions | with the `/delete` command | native |
 | Polls | emulated | emulated |
 | Locations and venues | emulated | (Signal shares locations as plain text links) |
 | Contacts | emulated | emulated (first contact only) |
@@ -149,7 +149,28 @@ Edits of text and captions are forwarded in both directions and replace the text
 
 Messages deleted on Signal ("delete for everyone") are deleted on Telegram, including all parts of split messages and albums. Telegram only lets bots delete messages younger than 48 hours.
 
-Deletions on Telegram are not forwarded, because the Telegram Bot API does not report them to bots. See [Known limitations](known-limitations.md).
+### Deleting a message from Telegram
+
+The Telegram Bot API does not tell bots about deleted messages, so a message deleted the usual way on Telegram stays visible on Signal. To delete a message everywhere, reply to it with the command:
+
+```text
+/delete
+```
+
+The bot removes the `/delete` command right away, deletes the message's copies on Signal, including all parts of split messages and albums, and then deletes the message on Telegram. For an album, reply to any of its parts: all parts get deleted on both sides. The command is never forwarded, but a forwarded message starting with `/delete` is a normal message.
+
+The message on Telegram goes last on purpose: while Signal is unavailable, the bridge [retries](operations.md#retries-and-the-retry-horizon), and the message stays on Telegram until its copies on Signal are gone. If that does not work within the retry horizon, the message is still there, and you can send `/delete` again later.
+
+- Only the sender of the message, the group owner and admins with the **Delete messages** right may delete a message. The bridge looks up the admins at most once a minute, so changed admin rights apply after up to a minute. Telegram does not tell bots which admin posted anonymously, so anonymous admins may delete any message, even without the **Delete messages** right. A refused command stays in the chat and does nothing, so the sender sees that it did not work.
+- Messages which came from Signal cannot be deleted with `/delete`: the bridge can only delete messages on Signal which it posted itself. Telegram admins can still delete them on Telegram the usual way. The same goes for channel posts in a channel's discussion group, which you delete in the channel.
+- Replying to a message requires that it still exists, so use `/delete` instead of deleting the message, not after it.
+- `/delete@botname` works as well, e.g. in groups with several bots; a command addressed to another bot is forwarded as a normal message.
+- The bot deletes the Telegram messages with its **Delete messages** right, which it needs anyway, see [Telegram setup](../getting-started/telegram-setup.md#add-the-bot-to-the-group). Telegram only lets bots delete messages younger than 48 hours; older messages stay on Telegram, and the failure is logged.
+- Signal apps only accept deletions within a limited time after sending, like edits, so the copies of older messages may stay visible on Signal.
+- A message the bridge does not know, e.g. from before the pair existed or older than the [retention period](../reference/configuration.md#bridge), is only deleted on Telegram.
+- The command only works in groups of enabled pairs. With [`deletions`](../reference/configuration.md#pairsforward) switched off for a pair, it deletes nothing but the command itself.
+
+To show the command in Telegram's command menu, send `/setcommands` to @BotFather, choose the bot and send `delete - Reply to a message to delete it on Telegram and Signal`.
 
 ## Polls
 

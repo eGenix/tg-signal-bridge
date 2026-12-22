@@ -44,9 +44,9 @@ Admin rights are required for two features:
 | Right | Needed for |
 | --- | --- |
 | Admin status | Receiving reaction updates (Telegram only sends them to admins) |
-| Delete messages | Deleting messages on request from the Signal side |
+| Delete messages | Deleting messages on request from the Signal side, and the [`/delete` command](../guide/content-mapping.md#deleting-a-message-from-telegram) |
 
-Without admin rights the bridge still forwards messages, but no reactions from Telegram and no deletions from Signal.
+Without admin rights the bridge still forwards messages, but no reactions from Telegram, no deletions from Signal, and `/delete` only deletes the copies on Signal.
 
 ## Find the chat ID
 

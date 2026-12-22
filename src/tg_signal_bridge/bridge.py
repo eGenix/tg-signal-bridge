@@ -1237,6 +1237,12 @@ class Bridge:
 
         Deleted refs are remembered across retries, so that a retry after
         a temporary failure continues with the remaining ones.
+
+        A `/delete` command on Telegram (whose Bot API does not report
+        deletions) also deletes the target on Telegram, after its copies
+        on Signal, so that the target stays for another try if Signal
+        fails, plus the other parts of its album, which map to the same
+        copies.
         """
         if await self.store.is_bridge_message(event.target):
             log.debug(
@@ -1250,7 +1256,6 @@ class Bridge:
                 "Deletion target expired/unknown for %s, not forwarded",
                 safe_event_id(event.event_id),
             )
-            return
         side = self.sides[event.platform.other]
         deleted = self._deleted.setdefault(event.event_id, set())
         for ref in refs:
@@ -1258,6 +1263,38 @@ class Bridge:
                 continue
             await self._delete_ref(side, ref, event)
             deleted.add(ref)
+        if event.platform is not Platform.TELEGRAM:
+            return
+        own = [event.target]
+        for ref in refs:
+            for sibling in await self.store.find_counterparts(pair.name, ref):
+                if sibling not in own:
+                    own.append(sibling)
+        for ref in own:
+            if ref not in deleted:
+                await self._delete_on_telegram(ref, event)
+                deleted.add(ref)
+
+    async def _delete_on_telegram(self, ref: MessageRef, event: DeleteMessage) -> None:
+        """Delete a message on Telegram for a `/delete` command (best effort).
+
+        Failures are logged and never retried or held against the pair:
+        the copies on Signal are gone already, and the command is handled
+        in the queue towards Signal.
+        """
+        try:
+            await self._side_call(
+                event, self.sides[Platform.TELEGRAM].delete_message(ref)
+            )
+        except BridgeError as error:
+            log.warning(
+                "Could not delete Telegram message %s for %s (does the bot have"
+                " the right to delete messages, and is the message younger than"
+                " 48 hours?): %s",
+                ref.message_id,
+                safe_event_id(event.event_id),
+                error,
+            )
 
     ### Maintenance
 

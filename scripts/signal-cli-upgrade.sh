@@ -12,6 +12,10 @@
 # refuses to run with the published images, rollback only restores data
 # there (--with-data).
 #
+# The justfile runs the commands below as `just signal-upgrade`, `just
+# signal-rollback`, `just backup`, `just prune-backups` and `just status`;
+# the recipes pass their arguments on to the script.
+#
 # Usage:
 #   signal-cli-upgrade.sh upgrade [VERSION | --pinned] [--force] [--keep N]
 #       Upgrade signal-cli and restart what was running before:
@@ -61,8 +65,8 @@
 #   3  upgrade failed (health check, error or interrupt), automatic rollback
 #      to the previous image succeeded
 #   4  rollback failed (automatic or manual): manual intervention needed.
-#      Check `status` and the log; if the new version damaged the data, run
-#      `rollback --with-data <backup dir from the log>`
+#      Check `just status` and the log; if the new version damaged the data,
+#      run `just signal-rollback --with-data <backup dir from the log>`
 #   5  download, checksum or signature verification failed (nothing changed)
 #   6  image build failed (nothing changed)
 #   7  backup failed (upgrade aborted, previous version restarted)
@@ -752,9 +756,9 @@ rollback_image() {
 manual_hint() {
     local dir="${1:-}"
     if [[ -n "${dir}" ]]; then
-        log "HINT: check '$(basename -- "$0") status' and the log above; if the new version damaged the data, run '$(basename -- "$0") rollback --with-data ${dir}'"
+        log "HINT: check 'just status' ('$(basename -- "$0") status') and the log above; if the new version damaged the data, run 'just signal-rollback --with-data ${dir}' ('$(basename -- "$0") rollback --with-data ${dir}')"
     else
-        log "HINT: check '$(basename -- "$0") status' and the log above"
+        log "HINT: check 'just status' ('$(basename -- "$0") status') and the log above"
     fi
 }
 
@@ -1166,7 +1170,7 @@ cmd_status() {
         cur_pin="$(image_pin "${CURRENT_IMAGE}" 2>/dev/null || echo unknown)"
         printf 'current image:       %s (signal-cli %s)\n' "${CURRENT_IMAGE}" "${cur_pin% *}"
         if [[ "${cur_pin}" != "${PINNED_VERSION} ${PINNED_SHA256}" ]]; then
-            printf 'WARNING:             current image does not match the pin (deploy with: upgrade --pinned)\n'
+            printf 'WARNING:             current image does not match the pin (deploy with: just signal-upgrade --pinned)\n'
         fi
     else
         printf 'current image:       %s (not built)\n' "${CURRENT_IMAGE}"

@@ -25,7 +25,7 @@ just tgsb pairs list
 | Find Signal group IDs | `tgsb signal groups` |
 | Add a group pair | `tgsb pairs add NAME --telegram-chat-id ID --signal-group-id ID --check` |
 
-The [Getting started](../getting-started/installation.md) pages walk through these in order.
+The [Getting started](../getting-started/index.md) pages walk through these in order.
 
 ## Managing pairs
 

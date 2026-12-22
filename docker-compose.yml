@@ -77,6 +77,11 @@ services:
     # memory, plus the 512 MB attachments tmpfs and the 64 MB /tmp tmpfs
     # (tmpfs counts against the limit)
     mem_limit: 1280m
+    # No swap (memswap_limit = mem_limit), so that keys and decrypted
+    # attachments in RAM are never swapped out. Hosts without swap limit support
+    # ignore this with a warning; TGSB_MEMSWAP_LIMIT=-1 in .env silences it
+    # there (see the installation guide)
+    memswap_limit: ${TGSB_MEMSWAP_LIMIT:-1280m}
     cpus: 1.0
     pids_limit: 256
 
@@ -94,6 +99,8 @@ services:
         required: true
     environment:
       TGSB_CONFIG: /config/bridge.toml
+      # Command shown in the CLI's hints, so they can be copied and pasted
+      TGSB_COMMAND: just tgsb
     volumes:
       - type: bind
         source: ./docker/state/bridge-config
@@ -123,6 +130,8 @@ services:
       start_period: 30s
     stop_grace_period: 30s
     mem_limit: 512m
+    # No swap, see signal-cli
+    memswap_limit: ${TGSB_MEMSWAP_LIMIT:-512m}
     cpus: 1.0
     pids_limit: 128
 

@@ -8,7 +8,7 @@ One bridge instance serves any number of group pairs with one Telegram bot, one 
 
 ## Features
 
-- Forwards text with formatting and mentions, replies, media, reactions, edits and Signal deletions
+- Forwards text with formatting and mentions, replies, media, reactions, edits and deletions (on Telegram with a `/delete` command)
 - Prefixes every forwarded message with the sender's name
 - Emulates content without a native counterpart, marked with a short note: reactions, polls, locations, contacts, animated stickers
 - Replaces media above the size limits with a placeholder naming the file
@@ -35,6 +35,7 @@ just docker-pull                          # published images from ghcr.io
 sudo install -d -o 10001 -g 10001 -m 0700 docker/state/signal-data docker/state/bridge-data docker/state/bridge-config
 just setup                                # creates .env (put TELEGRAM_BOT_TOKEN into it) and the config
 just tgsb config set-account +4915112345678
+just signal-start                         # signal-cli only, for the registration
 just tgsb signal register +4915112345678  # then: just tgsb signal verify +4915112345678 CODE
 just run
 just tgsb pairs add family --telegram-chat-id -1001234567890 --signal-group-id QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU= --check
@@ -44,7 +45,7 @@ just restart
 
 The images are `ghcr.io/egenix/tg-signal-bridge` and `ghcr.io/egenix/tg-signal-bridge-signal-cli`; you can also build them locally.
 
-The [installation guide](https://egenix.github.io/tg-signal-bridge/getting-started/installation/) explains each step, including the bot's privacy mode and admin rights, the Signal captcha and how to find the chat and group IDs.
+[Getting started](https://egenix.github.io/tg-signal-bridge/getting-started/) walks through the setup step by step, and the pages linked from there explain the details, including the bot's privacy mode and admin rights, the Signal captcha and how to find the chat and group IDs.
 
 ## Development
 

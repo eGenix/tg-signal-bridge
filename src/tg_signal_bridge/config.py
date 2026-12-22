@@ -773,7 +773,8 @@ media = true
 stickers = true
 reactions = true
 edits = true
-# Only Signal deletions can be forwarded (to Telegram)
+# Signal deletions, and the /delete command on Telegram (the Bot API does
+# not report normal deletions)
 deletions = true
 polls = true
 locations = true

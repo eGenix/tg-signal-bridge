@@ -1,5 +1,7 @@
 # Installation
 
+This page explains the installation in detail. For the short path through the whole setup, see [Getting started](index.md).
+
 ## Requirements
 
 - A Linux host on AMD64 (x86-64) with Docker and the Docker Compose plugin; the images are built for `linux/amd64` only
@@ -89,7 +91,7 @@ just setup
 ```text
 Created .env from .env.example; set TELEGRAM_BOT_TOKEN in it
 Wrote example config to /config/bridge.toml
-Edit it, then check it with `tgsb config validate`.
+Edit it, then check it with `just tgsb config validate`.
 ```
 
 `just setup` creates `.env` with mode `0600` from `.env.example` and writes an example config file into `docker/state/bridge-config/`. It leaves both alone if they exist, so running it again is safe.
@@ -131,6 +133,27 @@ The files belong to UID `10001` and are only readable by it, so on the host use 
 
 Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal-cli` container until the bridge fetches them, and deleted after 15 minutes at the latest (about 20 minutes at worst). The `tmpfs` counts against the container's memory limit, so it has to be well above [`max_attachment_size_mb`](../reference/configuration.md#signal) times the number of attachments arriving at once.
 
+### No swap
+
+Neither container may use swap (`memswap_limit` equals `mem_limit`), so what they hold in RAM, e.g. the decrypted attachments in the `tmpfs` and the keys loaded by `signal-cli`, never gets swapped out to disk. (The state directories are on disk anyway, see [Services and state](#services-and-state).) This needs a kernel which can limit swap for containers. If it cannot, Docker lets the containers swap anyway and prints this warning on `just run`:
+
+```text
+Your kernel does not support swap limit capabilities or the cgroup is not mounted. Memory limited without swap.
+```
+
+`docker info` then also warns "No swap limit support". You have two options:
+
+- Switch on swap accounting in the kernel, which keeps the containers off swap. With cgroup v1 (`docker info` shows `Cgroup Version: 1`), add `swapaccount=1` to the kernel command line, e.g. to `GRUB_CMDLINE_LINUX` in `/etc/default/grub`, run `sudo update-grub` and reboot. With cgroup v2, swap limits work with most kernels; if not, check that the kernel command line has no `swapaccount=0`. Some virtual servers, e.g. on LXC or OpenVZ, cannot do this at all.
+- Accept that the containers may swap, and silence the warning by putting this line into `.env`:
+
+    ```bash title=".env"
+    TGSB_MEMSWAP_LIMIT=-1
+    ```
+
+    On a host without swap limit support, this only removes the warning: Docker does the same without it. Never set it on a host with swap limit support, where it allows unlimited swap. If the host has no swap at all (`swapon --show` prints nothing), nothing can end up in swap either way.
+
+If you raise `mem_limit` in an override file, e.g. in `docker-compose.local.yml`, raise `memswap_limit` along with it: Docker refuses to create a container whose `memswap_limit` is below its `mem_limit`.
+
 ## Useful recipes
 
 | Recipe | Does |
@@ -138,6 +161,7 @@ Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal
 | `just setup` | Check the state directories, create `.env` and the example config |
 | `just docker-pull` | Pull the published images |
 | `just docker-build` | Build the images locally (with local builds switched on) |
+| `just signal-start` | Start only `signal-cli` and wait until it is healthy, e.g. for the Signal registration |
 | `just run` | Start the stack in the background |
 | `just restart` | Restart the bridge, e.g. to apply config changes |
 | `just down` | Stop and remove the containers, keeping the state directories |
@@ -146,7 +170,7 @@ Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal
 | `just compose ARGS` | Run any `docker compose` command, e.g. `just compose ps` |
 | `just status` | Show versions, service health and recent backups |
 
-`just setup`, `run`, `restart`, `down`, `docker-pull` and `docker-build` share the lock file `.deploy.lock` with the upgrade script, so they wait for a running upgrade to finish. Run the recipes and the upgrade script as the same user, which needs write access to the project directory.
+`just setup`, `signal-start`, `run`, `restart`, `down`, `docker-pull` and `docker-build` share the lock file `.deploy.lock` with the upgrade script, so they wait for a running upgrade to finish. Run the recipes and the upgrade script as the same user, which needs write access to the project directory.
 
 Plain `docker compose` commands work as well. The recipes additionally take the deploy lock and, for local builds, tag the bridge image with the project version and record the pinned `signal-cli` version as image labels.
 

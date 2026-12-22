@@ -590,6 +590,93 @@ async def test_signal_deletion_forwarded(bridge, sides):
     assert telegram.deleted == telegram.sent[0].refs
 
 
+async def test_telegram_deletion_forwarded(bridge, sides):
+    """A `/delete` on Telegram deletes all Signal copies of the message."""
+    telegram, signal = sides
+    signal.refs_per_send = 2
+    original = tg_msg()
+    await forward(bridge, telegram, original)
+    delete = DeleteMessage(
+        event_id="telegram:update:900",
+        chat_id=TG_CHAT,
+        sender=ALICE,
+        target=original.source,
+    )
+    await forward(bridge, telegram, delete)
+    assert signal.deleted == signal.sent[0].refs
+    # The target goes on Telegram only after its copies on Signal
+    assert telegram.deleted == [original.source]
+
+
+async def test_telegram_deletion_of_album_part(bridge, sides):
+    """`/delete` on one album part deletes the other parts on Telegram too."""
+    telegram, signal = sides
+    signal.refs_per_send = 2
+    extra = [MessageRef(TG, TG_CHAT, str(_next())) for _ in range(2)]
+    original = tg_msg("album", extra_sources=extra)
+    await forward(bridge, telegram, original)
+    delete = DeleteMessage(
+        event_id="telegram:update:901",
+        chat_id=TG_CHAT,
+        sender=ALICE,
+        target=extra[0],
+    )
+    await forward(bridge, telegram, delete)
+    assert signal.deleted == signal.sent[0].refs
+    assert telegram.deleted == [extra[0], original.source, extra[1]]
+
+
+async def test_telegram_deletion_waits_for_signal(bridge, sides):
+    """If Signal fails, the target stays on Telegram until the retry."""
+    telegram, signal = sides
+    original = tg_msg()
+    await forward(bridge, telegram, original)
+    signal.fail_next(TransientError("flaky"))
+    delete = DeleteMessage(
+        event_id="telegram:update:902",
+        chat_id=TG_CHAT,
+        sender=ALICE,
+        target=original.source,
+    )
+    await forward(bridge, telegram, delete)
+    assert signal.deleted == signal.sent[0].refs
+    assert telegram.deleted == [original.source]
+
+
+async def test_telegram_deletion_of_unknown_message(bridge, sides):
+    """A message unknown to the bridge is still deleted on Telegram."""
+    telegram, signal = sides
+    target = MessageRef(TG, TG_CHAT, "424242")
+    delete = DeleteMessage(
+        event_id="telegram:update:903", chat_id=TG_CHAT, sender=ALICE, target=target
+    )
+    await forward(bridge, telegram, delete)
+    assert signal.deleted == []
+    assert telegram.deleted == [target]
+
+
+async def test_telegram_deletion_failure_on_telegram_is_best_effort(
+    bridge, sides, caplog
+):
+    """A failing Telegram deletion is logged and does not fail the event."""
+    telegram, signal = sides
+    original = tg_msg()
+    await forward(bridge, telegram, original)
+    telegram.fail_next(PermanentError("chat unavailable: bot was kicked"))
+    delete = DeleteMessage(
+        event_id="telegram:update:904",
+        chat_id=TG_CHAT,
+        sender=ALICE,
+        target=original.source,
+    )
+    with caplog.at_level(logging.WARNING):
+        await forward(bridge, telegram, delete)
+    assert signal.deleted == signal.sent[0].refs
+    assert "Could not delete Telegram message" in caplog.text
+    assert bridge.status()["counters"]["forwarded"] == 2
+    assert bridge.status()["pairs"]["family"]["degraded"] is None
+
+
 async def test_deletion_of_bridge_message_ignored(bridge, sides):
     telegram, signal = sides
     original = tg_msg()
@@ -618,6 +705,27 @@ async def test_deletions_disabled(tmp_path, store, sides, fast_backoff):
     )
     await forward(bridge, signal, delete)
     await bridge.shutdown()
+    assert telegram.deleted == []
+
+
+async def test_telegram_deletion_with_deletions_disabled(
+    tmp_path, store, sides, fast_backoff
+):
+    """With deletions switched off, a `/delete` deletes nothing anywhere."""
+    telegram, signal = sides
+    bridge = Bridge(make_config(tmp_path, deletions=False), store, telegram, signal)
+    await telegram.start(bridge.handle_event)
+    original = tg_msg()
+    await forward(bridge, telegram, original)
+    delete = DeleteMessage(
+        event_id="telegram:update:905",
+        chat_id=TG_CHAT,
+        sender=ALICE,
+        target=original.source,
+    )
+    await forward(bridge, telegram, delete)
+    await bridge.shutdown()
+    assert signal.deleted == []
     assert telegram.deleted == []
 
 

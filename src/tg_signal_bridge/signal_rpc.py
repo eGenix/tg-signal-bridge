@@ -32,7 +32,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from .logs import safe_event_id
+from .logs import cli_command, safe_event_id
 from .model import PermanentError, TransientError
 
 log = logging.getLogger(__name__)
@@ -101,6 +101,9 @@ class SignalRpcError(PermanentError):
         super().__init__(f"signal-cli error {code}: {safe_text(message)}")
         self.code = code
         self.data = data
+        # Untruncated message, for matching specific errors; not for logs,
+        # since it is not masked
+        self.rpc_message = message
 
 
 class SignalRpcTransientError(TransientError):
@@ -174,9 +177,9 @@ def classify_send_results(
     if proof:
         token = token or _challenge_token(entries)
         log.warning(
-            "Signal requires a proof (captcha) challenge for %s; solve it "
-            "with: tgsb signal challenge %s",
+            "Signal requires a proof (captcha) challenge for %s; solve it with: %s %s",
             method,
+            cli_command("signal challenge"),
             token or "<TOKEN>",
         )
         retry_after = max(retry_after or 0.0, PROOF_REQUIRED_RETRY)

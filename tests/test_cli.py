@@ -94,7 +94,7 @@ def signal_cli():
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     """Do not depend on settings from the environment; reset logging."""
-    for name in ("TGSB_CONFIG", "TGSB_LOG_LEVEL", "TELEGRAM_BOT_TOKEN"):
+    for name in ("TGSB_CONFIG", "TGSB_LOG_LEVEL", "TGSB_COMMAND", "TELEGRAM_BOT_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     yield
     # The CLI installs a log handler on the (captured) stderr; remove it
@@ -707,6 +707,7 @@ def test_signal_verify(config_path, signal_cli):
         "verificationCode": "123456",
         "pin": "1234",
     }
+    assert "signal-cli ignores the PIN otherwise" in result.stdout
 
 
 def test_signal_verify_rejected(config_path, signal_cli):
@@ -1281,8 +1282,61 @@ def test_signal_join_invalid_link(config_path):
     assert result.exit_code == 2
 
 
-def test_signal_verify_prompts_for_pin(config_path, signal_cli, tty):
-    """Without --pin, the PIN is prompted (hidden); the code may come from stdin."""
+PIN_LOCKED = (
+    "Verification failed! This number is locked with a pin. Hours remaining"
+    " until reset: 0\nUse '--pin PIN_CODE' to specify the registration lock PIN"
+)
+
+
+def test_signal_verify_new_number(config_path, signal_cli, tty):
+    """A new number is verified without a PIN and without a prompt."""
+    result = invoke(config_path, "signal", "verify", "+4917000000", "123-456")
+    assert result.exit_code == 0, result.output
+    assert signal_cli.calls("verify") == [
+        {"account": "+4917000000", "verificationCode": "123456"}
+    ]
+    assert "Next: set a PIN (`tgsb signal set-pin`)" in result.stdout
+
+
+def test_signal_verify_locked_prompts_for_pin(config_path, signal_cli, tty):
+    """A registration lock makes the CLI prompt for the PIN and retry."""
+    signal_cli.fail_next("verify", USER_ERROR, PIN_LOCKED)
+    result = invoke(
+        config_path, "signal", "verify", "+4917000000", "123-456", input="9876\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert signal_cli.calls("verify") == [
+        {"account": "+4917000000", "verificationCode": "123456"},
+        {"account": "+4917000000", "verificationCode": "123456", "pin": "9876"},
+    ]
+    assert "9876" not in result.stdout
+    assert "stays in place" in result.stdout
+    assert "set-pin" not in result.stdout
+
+
+def test_signal_verify_locked_without_tty(config_path, signal_cli):
+    """Without a terminal, a registration lock is reported with a hint."""
+    signal_cli.fail_next("verify", USER_ERROR, PIN_LOCKED)
+    result = invoke(config_path, "signal", "verify", "+4917000000", "-", input="1\n")
+    assert result.exit_code == cli.EXIT_REJECTED
+    assert "registration lock" in result.stderr
+    assert "--pin" in result.stderr
+    assert len(signal_cli.calls("verify")) == 1
+
+
+def test_signal_verify_locked_with_pin_option(config_path, signal_cli, tty):
+    """With --pin, a rejected PIN is reported without a prompt."""
+    signal_cli.fail_next("verify", USER_ERROR, PIN_LOCKED)
+    result = invoke(
+        config_path, "signal", "verify", "+4917000000", "1", "--pin", "1234"
+    )
+    assert result.exit_code == cli.EXIT_REJECTED
+    assert len(signal_cli.calls("verify")) == 1
+
+
+def test_signal_verify_code_from_stdin_then_pin_prompt(config_path, signal_cli, tty):
+    """The code can come from stdin and the PIN from the prompt."""
+    signal_cli.fail_next("verify", USER_ERROR, PIN_LOCKED)
     result = invoke(
         config_path, "signal", "verify", "+4917000000", "-", input="123-456\n9876\n"
     )
@@ -1292,14 +1346,43 @@ def test_signal_verify_prompts_for_pin(config_path, signal_cli, tty):
         "verificationCode": "123456",
         "pin": "9876",
     }
-    assert "9876" not in result.stdout
 
 
-def test_signal_verify_empty_pin(config_path, signal_cli, tty):
-    """An empty PIN at the prompt means: no registration lock."""
-    result = invoke(config_path, "signal", "verify", "+4917000000", "1", input="\n")
+def test_pin_lock_detected_in_long_messages(config_path, signal_cli, tty):
+    """The PIN lock is detected beyond the truncated error text."""
+    signal_cli.fail_next("verify", USER_ERROR, "x" * 200 + " " + PIN_LOCKED)
+    result = invoke(config_path, "signal", "verify", "+4917000000", "1", input="9\n")
     assert result.exit_code == 0, result.output
-    assert "pin" not in signal_cli.calls("verify")[-1]
+    assert signal_cli.calls("verify")[-1]["pin"] == "9"
+
+
+def test_signal_verify_wrong_pin(config_path, signal_cli, tty):
+    """A wrong PIN at the prompt is reported, without another prompt."""
+    signal_cli.fail_next("verify", USER_ERROR, PIN_LOCKED)
+    signal_cli.fail_next("verify", USER_ERROR, "Verification failed! Invalid pin")
+    result = invoke(config_path, "signal", "verify", "+4917000000", "1", input="0000\n")
+    assert result.exit_code == cli.EXIT_REJECTED
+    assert "Invalid pin" in result.stderr
+    assert len(signal_cli.calls("verify")) == 2
+
+
+def test_signal_verify_without_register(config_path, signal_cli):
+    """Verifying without a pending registration hints at `register`."""
+    signal_cli.fail_next(
+        "verify", -3, "Verify error: No registration verification session active"
+    )
+    result = invoke(config_path, "signal", "verify", "+4917000000", "1")
+    assert result.exit_code != 0
+    assert "request a code first with `tgsb signal register NUMBER`" in result.stderr
+
+
+def test_command_hints_use_tgsb_command(config_path, signal_cli, monkeypatch):
+    """`TGSB_COMMAND` sets the command shown in hints, e.g. `just tgsb`."""
+    monkeypatch.setenv("TGSB_COMMAND", "just tgsb")
+    result = invoke(config_path, "signal", "verify", "+4917000000", "1")
+    assert result.exit_code == 0, result.output
+    assert "`just tgsb signal set-pin`" in result.stdout
+    assert "`just tgsb signal set-profile --name NAME`" in result.stdout
 
 
 def test_signal_register_captcha_from_stdin(config_path, signal_cli):
@@ -1543,15 +1626,6 @@ def test_phone_number_stripped(config_path, signal_cli, number):
 def test_phone_number_full_match(config_path, number):
     """Only complete phone numbers are accepted."""
     assert invoke(config_path, "signal", "register", number).exit_code == 2
-
-
-def test_verify_without_tty_does_not_prompt(config_path, signal_cli, caplog):
-    """Without a terminal and without --pin, no PIN is used (logged)."""
-    with caplog.at_level(logging.INFO, logger="tg_signal_bridge.cli"):
-        result = invoke(config_path, "signal", "verify", "+4917000000", "123456")
-    assert result.exit_code == 0, result.output
-    assert "pin" not in signal_cli.calls("verify")[-1]
-    assert "no PIN" in caplog.text
 
 
 def test_config_lock_notice(offline_config, monkeypatch):

@@ -77,7 +77,7 @@ from .health import (
     status_path,
     write_current_status,
 )
-from .logs import LOG_LEVEL_ENV, redact, redact_secrets, setup_logging
+from .logs import LOG_LEVEL_ENV, cli_command, redact, redact_secrets, setup_logging
 from .model import (
     BridgeError,
     ConfigError,
@@ -264,15 +264,22 @@ def _hint_for(error: BaseException) -> str:
         return error.hint
     if isinstance(error, ConfigError):
         if "config file not found" in message:
-            return "create one with `tgsb config init` or pass --config"
+            return f"create one with `{cli_command('config init')}` or pass --config"
         if "already exists" in message:
             return "use --force to overwrite it"
         if TELEGRAM_TOKEN_ENV in message:
             return f"set {TELEGRAM_TOKEN_ENV} in the environment (e.g. in .env)"
-        return "fix the config file and check it with `tgsb config validate`"
+        return (
+            f"fix the config file and check it with `{cli_command('config validate')}`"
+        )
+    if "no registration verification session" in message.lower():
+        return f"request a code first with `{cli_command('signal register NUMBER')}`"
     if isinstance(error, TransientError):
         if "signal-cli" in message:
-            return "is the signal-cli daemon running? check [signal] rpc_host/rpc_port"
+            return (
+                "is the signal-cli daemon running (with docker compose: start it"
+                " with `just signal-start`)? check [signal] rpc_host/rpc_port"
+            )
         return "check the network connection and try again"
     return ""
 
@@ -822,7 +829,9 @@ def config_init(
     path.parent.mkdir(parents=True, exist_ok=True)
     write_example_config(path, overwrite=force)
     _out().print(_text(f"Wrote example config to {path}"))
-    _out().print(_text("Edit it, then check it with `tgsb config validate`."))
+    _out().print(
+        _text(f"Edit it, then check it with `{cli_command('config validate')}`.")
+    )
 
 
 @config_app.command("validate")
@@ -839,7 +848,7 @@ def config_validate(ctx: typer.Context) -> None:
         )
     )
     if not os.environ.get(TELEGRAM_TOKEN_ENV, "").strip():
-        _warn(f"{TELEGRAM_TOKEN_ENV} is not set; `tgsb run` needs it")
+        _warn(f"{TELEGRAM_TOKEN_ENV} is not set; the bridge needs it to run")
 
 
 def _drop_none(value: Any) -> Any:
@@ -922,7 +931,9 @@ def pairs_list(
         _print_json(rows)
         return
     if not rows:
-        _out().print(_text("No pairs configured; add one with `tgsb pairs add`."))
+        _out().print(
+            _text(f"No pairs configured; add one with `{cli_command('pairs add')}`.")
+        )
         return
     table = Table(title="Group pairs")
     for column in ("Name", "Enabled", "Telegram chat", "Signal group", "Disabled"):
@@ -981,7 +992,7 @@ def _check_new_pair(config: Config, pair: PairConfig) -> None:
             problem = f"the Signal group is already used by pair {other.name!r}"
         else:
             continue
-        raise ArgumentError(problem, hint="see `tgsb pairs list`")
+        raise ArgumentError(problem, hint=f"see `{cli_command('pairs list')}`")
 
 
 def _require_pair(config: Config, name: str) -> PairConfig:
@@ -989,7 +1000,9 @@ def _require_pair(config: Config, name: str) -> PairConfig:
     for pair in config.pairs:
         if pair.name == name:
             return pair
-    raise ArgumentError(f"unknown pair {name!r}", hint="see `tgsb pairs list`")
+    raise ArgumentError(
+        f"unknown pair {name!r}", hint=f"see `{cli_command('pairs list')}`"
+    )
 
 
 async def _check_pair(config: Config, pair: PairConfig) -> list[str]:
@@ -1014,7 +1027,7 @@ async def _check_pair(config: Config, pair: PairConfig) -> list[str]:
     if pair.signal_group_id not in {group["id"] for group in groups}:
         problems.append(
             f"Signal group {pair.signal_group_id}: the account is not a member"
-            " (see `tgsb signal groups`)"
+            f" (see `{cli_command('signal groups')}`)"
         )
     return problems
 
@@ -1353,7 +1366,7 @@ def _print_challenge_help() -> None:
         " mentions PROOF_REQUIRED and the token).",
         f"2. Open {CHALLENGE_URL} in a browser and solve the captcha.",
         "3. Copy the link address of the 'Open Signal' link ('signalcaptcha://...').",
-        "4. Run: tgsb signal challenge TOKEN 'signalcaptcha://...'"
+        f"4. Run: {cli_command('signal challenge')} TOKEN 'signalcaptcha://...'"
         " (or pass - and paste the captcha on stdin).",
     ):
         console.print(_text(line))
@@ -1367,7 +1380,7 @@ def _print_captcha_help(number: str) -> None:
         f"1. Open {CAPTCHA_URL} in a browser and solve the captcha.",
         "2. The page then shows an 'Open Signal' link starting with"
         " 'signalcaptcha://'; copy its link address.",
-        f"3. Within a few minutes, run: tgsb signal register {number}"
+        f"3. Within a few minutes, run: {cli_command('signal register')} {number}"
         " --captcha 'signalcaptcha://...'",
     ):
         console.print(_text(line))
@@ -1416,7 +1429,7 @@ def signal_register(
         raise typer.Exit(EXIT_REJECTED) from None
     method = "voice call" if voice else "SMS"
     _out().print(_text(f"Verification code requested via {method}.", "green"))
-    _out().print(_text(f"Next: tgsb signal verify {number} CODE"))
+    _out().print(_text(f"Next: {cli_command('signal verify')} {number} CODE"))
 
 
 @signal_app.command("verify")
@@ -1436,46 +1449,76 @@ def signal_verify(
     pin: Annotated[
         str | None,
         typer.Option(
-            help="Signal PIN, if a registration lock is set. Better leave it out:"
-            " it is then prompted without echo."
+            help="PIN of the registration lock, only needed if the number still"
+            " has one from an earlier registration. Better leave it out: it is"
+            " then prompted without echo when Signal asks for it."
         ),
     ] = None,
 ) -> None:
     """Register the Signal account (step 2: verify the code).
 
-    The PIN is prompted (hidden) unless given; leave the prompt empty if
-    the account has no registration lock. Without a terminal (e.g. in
-    scripts) and without --pin, no PIN is used and nothing is prompted.
+    A new number needs no PIN. If the number still has a registration lock
+    from an earlier registration, Signal rejects the code without the PIN
+    of that lock; the PIN is then prompted (hidden) and the code is sent
+    again. Without a terminal (e.g. in scripts), pass --pin instead.
     Use '-' as CODE to read the code from stdin.
     """
     config = _load(ctx)
     code = _from_stdin(code, "CODE")
-    if pin is None and not _stdin_is_tty():
-        log.info("No terminal to prompt for a PIN: verifying with no PIN set")
-    elif pin is None:
-        pin = (
-            typer.prompt(
-                "Signal PIN (empty if none)",
-                default="",
-                show_default=False,
-                hide_input=True,
-            )
-            or None
-        )
 
-    async def verify() -> None:
+    async def verify(pin: str | None) -> None:
         """Send the verification code."""
         async with _signal_side(config) as side:
             await side.verify(number, code, pin=pin)
 
-    _run_async(verify())
-    _out().print(_text(f"Account {number} registered.", "green"))
-    _out().print(
-        _text(
-            "Next: set a PIN (`tgsb signal set-pin`) and a profile name"
-            " (`tgsb signal set-profile --name NAME`)."
+    locked: bool | None
+    try:
+        _run_async(verify(pin))
+        pin_locked = False
+    except SignalRpcError as error:
+        if pin is not None or not _is_pin_locked(error):
+            raise
+        pin_locked = True
+    if pin_locked:
+        if not _stdin_is_tty():
+            raise CliError(
+                "the number has a registration lock from an earlier registration",
+                hint="run the command again in a terminal to enter the PIN,"
+                " or pass --pin",
+                exit_code=EXIT_REJECTED,
+            )
+        _out().print(
+            _text(
+                "The number has a registration lock from an earlier registration;"
+                " enter the PIN set back then."
+            )
         )
-    )
+        _run_async(verify(typer.prompt("Signal PIN", hide_input=True)))
+        locked = True
+    else:
+        # signal-cli ignores a PIN given for a number without registration lock
+        locked = None if pin is not None else False
+    _out().print(_text(f"Account {number} registered.", "green"))
+    profile = f"a profile name (`{cli_command('signal set-profile --name NAME')}`)"
+    set_pin = f"`{cli_command('signal set-pin')}`"
+    if locked:
+        _out().print(_text("The registration lock with your PIN stays in place."))
+        _out().print(_text(f"Next: set {profile}."))
+    elif locked is None:
+        _out().print(
+            _text(
+                f"Next: set {profile}, and a PIN ({set_pin}) unless the number had"
+                " a registration lock with the PIN you passed (signal-cli ignores"
+                " the PIN otherwise)."
+            )
+        )
+    else:
+        _out().print(_text(f"Next: set a PIN ({set_pin}) and {profile}."))
+
+
+def _is_pin_locked(error: SignalRpcError) -> bool:
+    """Return True if `error` says the number is locked with a PIN."""
+    return "locked with a pin" in error.rpc_message.lower()
 
 
 @signal_app.command("challenge")
@@ -1554,7 +1597,7 @@ def signal_join(
         _out().print(
             _text("Join requested (an admin may need to approve it).", "green")
         )
-    _out().print(_text("See `tgsb signal groups` for the group IDs."))
+    _out().print(_text(f"See `{cli_command('signal groups')}` for the group IDs."))
 
 
 async def _signal_call(config: Config, method: str, **params: Any) -> Any:
@@ -1687,7 +1730,9 @@ def signal_status(
             console.print(
                 _text(f"Account {result['account']}: not registered", "bold red")
             )
-            console.print(_text(f"Run: tgsb signal register {result['account']}"))
+            console.print(
+                _text(f"Run: {cli_command('signal register')} {result['account']}")
+            )
     if not result["registered"]:
         raise typer.Exit(EXIT_FAILURE)
 
@@ -1859,7 +1904,9 @@ def users_unlink(
 
     removed = _run_async(unlink())
     if not removed:
-        raise CliError(f"no link found for {user_id}", hint="see `tgsb users list`")
+        raise CliError(
+            f"no link found for {user_id}", hint=f"see `{cli_command('users list')}`"
+        )
     _out().print(_text(f"Removed {removed} link(s)", "green"))
 
 

@@ -25,6 +25,7 @@ watch = ["src", "CHANGELOG.md"]
 nav = [
   { "Home" = "index.md" },
   { "Getting started" = [
+    "getting-started/index.md",
     { "Installation" = "getting-started/installation.md" },
     { "Telegram setup" = "getting-started/telegram-setup.md" },
     { "Signal setup" = "getting-started/signal-setup.md" },
@@ -33,8 +34,10 @@ nav = [
   { "Tutorial" = "tutorial.md" },
   { "User guide" = [
     { "Helper CLI" = "guide/cli.md" },
+    { "Bridging several groups" = "guide/pairs.md" },
     { "Content mapping" = "guide/content-mapping.md" },
     { "Upgrades, backups and rollback" = "guide/operations.md" },
+    { "Moving to a new server" = "guide/moving.md" },
     { "Known limitations" = "guide/known-limitations.md" },
     { "Security and privacy" = "guide/security.md" },
   ] },

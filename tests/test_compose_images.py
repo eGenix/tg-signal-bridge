@@ -31,7 +31,7 @@ def service_settings(path: Path) -> dict[str, dict[str, str]]:
     settings = {}
     for match in SERVICE_RE.finditer(services_part):
         values = {}
-        for key in ("image", "pull_policy"):
+        for key in ("image", "pull_policy", "mem_limit", "memswap_limit"):
             found = re.search(rf"^    {key}: *\"?([^\"\n]+)\"?$", match["body"], re.M)
             if found:
                 values[key] = found[1].strip()
@@ -94,3 +94,12 @@ def test_local_images_are_built_never_pulled(local):
         # Local names are not published; a pull would ask Docker Hub
         assert values["pull_policy"] == "never", name
         assert values["build"], name
+
+
+def test_no_swap_by_default(published):
+    """Both services default to memswap_limit = mem_limit (no swap)."""
+    for name in ("signal-cli", "bridge"):
+        settings = published[name]
+        assert settings["memswap_limit"] == (
+            f"${{TGSB_MEMSWAP_LIMIT:-{settings['mem_limit']}}}"
+        ), name

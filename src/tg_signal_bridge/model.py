@@ -247,7 +247,11 @@ class Reaction(BaseEvent):
 
 @dataclass(slots=True, kw_only=True)
 class DeleteMessage(BaseEvent):
-    """A deletion of an earlier message (Signal remote delete only)."""
+    """A deletion of an earlier message.
+
+    From Signal remote deletes, and from the `/delete` command on Telegram,
+    whose Bot API does not report deletions.
+    """
 
     target: MessageRef
 

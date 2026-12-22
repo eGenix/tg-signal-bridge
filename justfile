@@ -86,7 +86,7 @@ state_dirs := "docker/state/signal-data docker/state/bridge-data docker/state/br
 # First-time setup: check the state dirs, create .env (mode 600) and an example config
 setup: check-state-dirs
     if [[ ! -f .env ]]; then install -m 600 .env.example .env; echo "Created .env from .env.example; set TELEGRAM_BOT_TOKEN in it"; else chmod 600 .env; fi
-    if {{locked_compose}} run --rm --no-deps --entrypoint test bridge -f /config/bridge.toml; then echo "Config exists in the bridge-config volume"; else {{locked_compose}} run --rm --no-deps bridge config init; fi
+    if {{locked_compose}} run --rm --no-deps --entrypoint test bridge -f /config/bridge.toml; then echo "Config exists in docker/state/bridge-config"; else {{locked_compose}} run --rm --no-deps bridge config init; fi
 
 # Check that the state dirs exist and belong to UID/GID 10001
 check-state-dirs:
@@ -108,6 +108,10 @@ check-state-dirs:
 # Start the stack in the background
 run:
     {{locked_compose}} up -d
+
+# Start only signal-cli and wait until it is healthy, e.g. for the Signal registration
+signal-start:
+    {{locked_compose}} up -d --wait signal-cli
 
 # Restart the bridge, e.g. to apply config changes
 restart:

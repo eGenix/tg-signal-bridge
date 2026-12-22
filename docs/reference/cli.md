@@ -45,6 +45,8 @@ Error: invalid argument: unknown pair 'nope'
 Hint: see `tgsb pairs list`
 ```
 
+The commands in the hints start with `TGSB_COMMAND`, which the compose setup sets to `just tgsb` (see [Environment variables](configuration.md#environment-variables)).
+
 ## Running
 
 ### `tgsb run`
@@ -201,7 +203,7 @@ If Signal asks for a captcha, the command explains how to get one and exits with
 
 Step 2 of the registration: verify the code from the SMS or call; `-` reads it from stdin. Dashes in the code are ignored.
 
-If the number has a registration lock, the PIN is needed. The command prompts for it without echo; leave the prompt empty if there is no registration lock. Option `--pin` PIN passes it directly. Without a terminal and without `--pin`, no PIN is used.
+A new number needs no PIN. The PIN is only needed if the number still has a registration lock from an earlier registration: Signal then rejects the code, the command prompts for the PIN of that lock without echo and sends the code again. Without a terminal, the command fails with exit code 5 instead; pass the PIN with option `--pin` PIN then, keeping in mind that a PIN on the command line ends up in the shell history and is visible in the process list. `signal-cli` ignores a PIN for a number without registration lock, so set a PIN with `tgsb signal set-pin` afterwards.
 
 ### `tgsb signal set-pin [PIN]`
 

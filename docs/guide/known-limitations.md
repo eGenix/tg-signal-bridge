@@ -1,8 +1,8 @@
 # Known limitations
 
-## Telegram deletions are not forwarded
+## Telegram deletions need the `/delete` command
 
-The Telegram Bot API does not report deleted messages to bots, so a message deleted on Telegram stays visible on Signal. Deletions on Signal are forwarded to Telegram.
+The Telegram Bot API does not report deleted messages to bots, so a message deleted the usual way on Telegram stays visible on Signal. To delete a message on both sides, reply to it with `/delete`, see [Deleting a message from Telegram](content-mapping.md#deleting-a-message-from-telegram). Deletions on Signal are forwarded to Telegram.
 
 A possible later extension is a listen-only Telegram user account, connected via an MTProto client such as [Telethon](https://docs.telethon.dev/), which does receive deletion events. This needs a second Telegram account, an `api_id` / `api_hash` pair and a session file, which has to be protected like a password.
 
@@ -30,7 +30,7 @@ While one side is down, the bridge retries with backoff for up to [`retry_horizo
 ## Platform time windows and limits
 
 - Signal apps only show edits made within a limited time after sending (24 hours at the time of writing).
-- Telegram bots can only delete messages younger than 48 hours, so late Signal deletions fail and are logged.
+- Telegram bots can only delete messages younger than 48 hours, so late Signal deletions and `/delete` commands for older messages fail on Telegram and are logged.
 - Edits cannot add messages: an edited text above Telegram's length limit is cut off.
 - Media above the size limits becomes a placeholder message, see [Content mapping](content-mapping.md#media).
 - Replies, edits, deletions and reactions referring to messages older than the [retention period](../reference/configuration.md#bridge) (default 30 days) cannot be bridged and are logged.

@@ -41,6 +41,13 @@ Notes:
   its own `RetryAfter` handling); setting the environment variable
   `PTB_TIMEDELTA=1` opts in early and silences the warning; this module
   accepts both forms
+- the Bot API does not report deleted messages, so members delete a
+  message everywhere by replying to it with `/delete`: the original
+  sender or a group admin with the right to delete messages may do this;
+  the side emits a `DeleteMessage` for the original and deletes the
+  command; the core deletes the copies on Signal, then the original on
+  Telegram (best effort). The command is only handled in bridged chats
+  and never forwarded; the admins of a chat are cached for a minute
 """
 
 import asyncio
@@ -49,6 +56,7 @@ import datetime as dtm
 import logging
 import mimetypes
 import re
+import time
 import warnings
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterator, Sequence
@@ -101,11 +109,13 @@ from .formatting import utf16_len, utf16_slice
 from .model import (
     Attachment,
     AttachmentKind,
+    BridgeError,
     BridgeEvent,
     ChatFilter,
     ChatMigrated,
     ChatMigratedError,
     Contact,
+    DeleteMessage,
     EditMessage,
     EventSink,
     HealthStatus,
@@ -229,6 +239,13 @@ MEDIA_NOT_ALLOWED = "[media not allowed in this chat: {name}]"
 MAX_FILENAME_BYTES = 255
 
 _SAFE_SUFFIX = re.compile(r"^\.[A-Za-z0-9]{1,10}$")
+
+# Seconds for which the admins of a chat are cached for `/delete`
+ADMIN_CACHE_SECONDS = 60.0
+
+# Command deleting the replied-to message on both sides, optionally
+# addressed to a bot (`/delete@name`) and followed by ignored text
+_DELETE_COMMAND = re.compile(r"/delete(?:@(\w+))?(?:\s|$)", re.IGNORECASE)
 
 
 ### Helpers
@@ -743,6 +760,12 @@ class TelegramSide:
     # Last reaction the bot set per (chat_id, message_id), most recent
     # last; set in the constructor
     _bot_reactions: OrderedDict[tuple[int, int], tuple[str, str | None]] | None = None
+    # Admins allowed to delete messages per chat, with the expiry time
+    # (monotonic); set in the constructor
+    _admin_cache: dict[int, tuple[float, frozenset[int]]] | None = None
+    # Consecutive transient failures of the `/delete` rights check per
+    # update ID; set in the constructor
+    _rights_failures: dict[int, int] | None = None
     # Messages delivered so far per step, by idempotency key, for sends
     # which failed part-way; oldest first; set in the constructor
     _send_progress: OrderedDict[str, list[list[Message]]] | None = None
@@ -786,6 +809,8 @@ class TelegramSide:
         self._skipped_updates = set()
         self._bot_reactions = OrderedDict()
         self._send_progress = OrderedDict()
+        self._admin_cache = {}
+        self._rights_failures = {}
         if bot is None:
             bot = ExtBot(token, rate_limiter=AIORateLimiter())
         self.bot = bot
@@ -1147,6 +1172,10 @@ class TelegramSide:
         if self._sender(message) is None:
             log.debug("Ignoring message %s from a bot", message.message_id)
             return
+        if self._is_delete_command(message):
+            await self._flush_chat_albums(chat_id)
+            await self._handle_delete_command(update_id, message)
+            return
         if message.media_group_id is not None:
             self._add_to_album(update_id, message)
             return
@@ -1160,6 +1189,161 @@ class TelegramSide:
             )
             return
         await self._emit(event)
+
+    def _is_delete_command(self, message: Message) -> bool:
+        """Return True if `message` is a `/delete` command for this bot.
+
+        Commands addressed to another bot (`/delete@other_bot`) and
+        forwarded messages are normal messages.
+        """
+        if message.text is None or message.forward_origin is not None:
+            return False
+        match = _DELETE_COMMAND.match(message.text)
+        if match is None:
+            return False
+        name = match[1]
+        return name is None or name.lower() == (self.bot.username or "").lower()
+
+    async def _handle_delete_command(self, update_id: int, message: Message) -> None:
+        """Delete the replied-to message on both sides, if allowed.
+
+        The command is never forwarded. It is only handled in bridged
+        chats, so that nobody can use the bot to delete messages in other
+        groups. Refused commands stay visible, so the sender sees that
+        nothing happened. For allowed commands, the side emits a
+        `DeleteMessage` and deletes the command; the core deletes the
+        copies on Signal first and then the target on Telegram, so that
+        a failure on Signal leaves the target in place for another try.
+        """
+        chat_id = message.chat_id
+        if self.chat_filter is not None and not self.chat_filter(str(chat_id)):
+            log.debug("Ignoring /delete in chat %s without enabled pair", chat_id)
+            return
+        target = message.reply_to_message
+        if target is None or target.forum_topic_created is not None:
+            log.info(
+                "Ignoring /delete without a replied-to message in chat %s", chat_id
+            )
+            return
+        author = target.from_user
+        if target.sender_chat is None and (author is None or author.is_bot):
+            # Messages of the bridge come from Signal and cannot be deleted
+            # there; other bots' messages are never forwarded
+            log.info(
+                "Refusing /delete of bot message %s in chat %s",
+                target.message_id,
+                chat_id,
+            )
+            return
+        if target.is_automatic_forward:
+            # Comments in a channel's discussion group implicitly reply to
+            # the forwarded channel post; deleting it would detach them
+            log.info(
+                "Refusing /delete of channel post %s in chat %s",
+                target.message_id,
+                chat_id,
+            )
+            return
+        try:
+            allowed = await self._may_delete(message, target)
+        except TransientError:
+            failures = self._rights_failures.get(update_id, 0) + 1
+            if failures < MAX_SINK_FAILURES:
+                self._rights_failures[update_id] = failures
+                raise
+            self._rights_failures.pop(update_id, None)
+            log.warning(
+                "Cannot check the rights for /delete in chat %s, giving up", chat_id
+            )
+            allowed = False
+        except PermanentError as exc:
+            log.warning(
+                "Cannot check the rights for /delete in chat %s: %s", chat_id, exc
+            )
+            allowed = False
+        self._rights_failures.pop(update_id, None)
+        if not allowed:
+            log.info(
+                "Refusing /delete of message %s in chat %s: not the sender or"
+                " an admin with the right to delete messages",
+                target.message_id,
+                chat_id,
+            )
+            return
+        sender = self._sender(message)
+        assert sender is not None  # checked by _handle_message
+        await self._emit(
+            DeleteMessage(
+                event_id=f"telegram:update:{update_id}",
+                chat_id=str(chat_id),
+                sender=sender,
+                timestamp=message.date,
+                target=_ref(target),
+            )
+        )
+        try:
+            await self.delete_message(_ref(message))
+        except BridgeError as exc:
+            log.warning(
+                "Could not delete the /delete command %s in Telegram chat %s"
+                " (does the bot have the right to delete messages?): %s",
+                message.message_id,
+                chat_id,
+                exc,
+            )
+
+    async def _may_delete(self, command: Message, target: Message) -> bool:
+        """Return True if the sender of `command` may delete `target`.
+
+        Allowed are the original sender (the same user, or the same chat
+        for anonymous admins and channel posts), anonymous admins of the
+        group, the owner and admins with the right to delete messages.
+        """
+        if command.sender_chat is not None:
+            if command.sender_chat.id == command.chat_id:
+                # Anonymous group admin
+                return True
+            return (
+                target.sender_chat is not None
+                and target.sender_chat.id == command.sender_chat.id
+            )
+        user = command.from_user
+        if user is None:
+            return False
+        if (
+            target.sender_chat is None
+            and target.from_user is not None
+            and target.from_user.id == user.id
+        ):
+            return True
+        return user.id in await self._deleting_admins(command.chat_id)
+
+    async def _deleting_admins(self, chat_id: int) -> frozenset[int]:
+        """Return the IDs of the users who may delete messages in `chat_id`.
+
+        These are the owner and the admins with the right to delete
+        messages. The list is cached for `ADMIN_CACHE_SECONDS`, so that a
+        flood of `/delete` commands costs at most one API call per chat
+        and period, instead of one per command; rights changes apply
+        after that time.
+        """
+        now = time.monotonic()
+        cached = self._admin_cache.get(chat_id)
+        if cached is not None and cached[0] > now:
+            return cached[1]
+        with _api_errors(f"get admins of {chat_id}"):
+            members = await self.bot.get_chat_administrators(chat_id)
+        admins = frozenset(
+            member.user.id
+            for member in members
+            if member.status == ChatMemberStatus.OWNER
+            or (
+                member.status == ChatMemberStatus.ADMINISTRATOR
+                and bool(getattr(member, "can_delete_messages", False))
+            )
+        )
+        self._admin_cache[chat_id] = (now + ADMIN_CACHE_SECONDS, admins)
+        return admins
 
     async def _handle_edit(self, update_id: int, message: Message) -> None:
         """Handle an edited message; only text and captions are bridged."""

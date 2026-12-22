@@ -5,9 +5,9 @@ With the bot in the Telegram group and the Signal account in the Signal group, y
 | Data | From | Goes into |
 | --- | --- | --- |
 | Bot token | @BotFather | `TELEGRAM_BOT_TOKEN` in `.env` |
-| Telegram chat ID | `tgsb telegram chats` | `telegram_chat_id` of the pair |
-| Signal number | your dedicated number | `[signal] account`, via `tgsb config set-account` |
-| Signal group ID | `tgsb signal groups` | `signal_group_id` of the pair |
+| Telegram chat ID | `just tgsb telegram chats` | `telegram_chat_id` of the pair |
+| Signal number | your dedicated number | `[signal] account`, via `just tgsb config set-account` |
+| Signal group ID | `just tgsb signal groups` | `signal_group_id` of the pair |
 
 ## Add the group pair
 

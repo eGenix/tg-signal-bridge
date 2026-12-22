@@ -84,7 +84,8 @@ Checklist, in both directions unless noted:
 - [ ] static sticker and animated sticker
 - [ ] reaction from the Telegram standard set, reaction outside it (emulated on Telegram), removal of both
 - [ ] edit of a text and of a caption
-- [ ] deletion on Signal (deleted on Telegram); deletion on Telegram (stays on Signal)
+- [ ] Signal registration of a number with a registration lock: `tgsb signal verify` prompts for the PIN and registers with the same code
+- [ ] deletion on Signal (deleted on Telegram); deletion on Telegram (stays on Signal); `/delete` as reply by the sender (deleted on both sides), by another member (refused) and by an admin (deleted)
 - [ ] poll, location, venue, contact
 - [ ] Signal view-once media (text only) and a disappearing message (deleted on Telegram after the timer)
 - [ ] message sent while the bridge is stopped (forwarded after `just run`)

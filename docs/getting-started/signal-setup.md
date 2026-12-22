@@ -26,6 +26,16 @@ Restart the bridge to apply the change (just restart).
 
 The bridge is not running yet, so there is nothing to restart.
 
+## Start `signal-cli`
+
+The registration commands talk to the `signal-cli` service. Start it on its own, since the bridge cannot run without a registered account:
+
+```bash
+just signal-start
+```
+
+The command waits until `signal-cli` is healthy. Without it, the commands below fail with "cannot connect to signal-cli at signal-cli:7583".
+
 ## Register the account
 
 Request a verification code by SMS:
@@ -40,7 +50,7 @@ Signal usually asks for a captcha first. The command then prints instructions:
 Signal requires a captcha for the registration:
 1. Open https://signalcaptchas.org/registration/generate.html in a browser and solve the captcha.
 2. The page then shows an 'Open Signal' link starting with 'signalcaptcha://'; copy its link address.
-3. Within a few minutes, run: tgsb signal register +4915112345678 --captcha 'signalcaptcha://...'
+3. Within a few minutes, run: just tgsb signal register +4915112345678 --captcha 'signalcaptcha://...'
 ```
 
 1. Open [signalcaptchas.org/registration/generate.html](https://signalcaptchas.org/registration/generate.html) in a browser and solve the captcha.
@@ -53,7 +63,7 @@ Signal requires a captcha for the registration:
 
     ```text
     Verification code requested via SMS.
-    Next: tgsb signal verify +4915112345678 CODE
+    Next: just tgsb signal verify +4915112345678 CODE
     ```
 
 For a number without SMS, add `--voice` to get the code by voice call. Signal may only allow a voice call after an SMS attempt; in that case request an SMS first and retry with `--voice` after a minute.
@@ -66,10 +76,22 @@ just tgsb signal verify +4915112345678 123-456
 
 ```text
 Account +4915112345678 registered.
-Next: set a PIN (`tgsb signal set-pin`) and a profile name (`tgsb signal set-profile --name NAME`).
+Next: set a PIN (`just tgsb signal set-pin`) and a profile name (`just tgsb signal set-profile --name NAME`).
 ```
 
-The command asks for the PIN without echo. Leave it empty for a new number; enter the PIN if the number has a registration lock from an earlier registration. Use `-` instead of the code to read it from stdin.
+Use `-` instead of the code to read it from stdin.
+
+A new number needs no PIN here. A PIN only comes into play if the number still has a registration lock from an earlier registration, e.g. if you register the bridge again after losing its data. Signal then rejects the code without the PIN of that lock, and the command asks for it without echo and sends the code again:
+
+```text
+The number has a registration lock from an earlier registration; enter the PIN set back then.
+Signal PIN:
+Account +4915112345678 registered.
+The registration lock with your PIN stays in place.
+Next: set a profile name (`just tgsb signal set-profile --name NAME`).
+```
+
+In that case, the account keeps its PIN and you can skip `set-pin` below. If you lost the PIN, the lock expires 7 days after the number was last active on Signal.
 
 ## Set a PIN and the profile name
 
@@ -94,7 +116,7 @@ just tgsb signal status
 ```
 
 ```text
-signal-cli 0.14.10 at signal-cli:7583
+signal-cli 0.14.11 at signal-cli:7583
 Account +4915112345678: registered
 ```
 
@@ -114,6 +136,8 @@ A member of the Signal group adds the bridge account:
 2. Open the group, then **Group settings** → **Add members** and choose the bridge contact.
 
 If only admins may add members, an admin has to do this.
+
+The bridge account does not need to be an admin of the Signal group. It sends messages, reactions and deletions of its own messages, which every member may do. The exception: if the group allows only admins to send messages (**Group settings** → **Send messages** → **Only admins**), make the bridge account an admin, otherwise it cannot post the messages from Telegram to the group.
 
 Alternatively, the bridge account joins via the group's invite link:
 

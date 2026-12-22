@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `/delete` command on Telegram: replying to a message with it deletes the message on Telegram and its copies on Signal; allowed for the sender and for admins with the right to delete messages
+- Getting started page with the shortest path through the whole setup
+- Guide for moving the bridge to a new server
+- Guide for bridging several groups with one bridge
+- `just signal-start` recipe, which starts only `signal-cli`, e.g. for the Signal registration
+- `TGSB_COMMAND` environment variable for the command shown in the hints of the CLI and the log; the compose setup sets it to `just tgsb`
+
+### Changed
+
+- `tgsb signal verify` no longer asks for a PIN up front: it only prompts for one if Signal reports a registration lock from an earlier registration. A PIN given for a new number was silently ignored by `signal-cli`
+- The hints of the upgrade script name the `just` recipes
+- The containers no longer use swap (`memswap_limit` equals `mem_limit`), so keys and decrypted attachments in RAM are never swapped out; on hosts without swap limit support, `TGSB_MEMSWAP_LIMIT=-1` in `.env` silences Docker's swap limit warning
+
 ## [0.3.0] - 2026-12-22
 
 ### Changed

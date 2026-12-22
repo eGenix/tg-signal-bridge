@@ -35,7 +35,7 @@ The database holds message IDs, user IDs, usernames, display names and the IDs o
 
 Downloaded media only lives in a temporary directory while it is being forwarded and is deleted right after delivery. Leftovers from a crash are deleted at the next start. Media from chats which are not part of a pair is never downloaded.
 
-`signal-cli` keeps received attachments in a RAM-only `tmpfs` until the bridge fetches them. The container deletes attachments older than 15 minutes, checking every 5 minutes, so nothing stays there for more than about 20 minutes.
+`signal-cli` keeps received attachments in a RAM-only `tmpfs` until the bridge fetches them. The container deletes attachments older than 15 minutes, checking every 5 minutes, so nothing stays there for more than about 20 minutes. The containers may not use swap, so the attachments in the `tmpfs` and the keys in `signal-cli`'s memory are not swapped out to disk, as long as the kernel supports swap limits; see [No swap](../getting-started/installation.md#no-swap). The Signal keys themselves are stored on disk in `docker/state/signal-data`, see [Secrets](#secrets).
 
 The config file and the status file are written with mode `0600`, since they contain chat IDs and error messages.
 
@@ -50,7 +50,7 @@ The config file and the status file are written with mode `0600`, since they con
 
 ## Forwarding scope
 
-The bridge only forwards between configured group pairs. Messages from other Telegram chats or Signal groups, and Signal direct messages, are ignored and logged; their media is never downloaded. Still, anyone can add the bot to their Telegram group; only the configured pairs matter.
+The bridge only forwards between configured group pairs. Messages from other Telegram chats or Signal groups, and Signal direct messages, are ignored and logged; their media is never downloaded. Still, anyone can add the bot to their Telegram group; only the configured pairs matter. The [`/delete` command](content-mapping.md#deleting-a-message-from-telegram) only works in the groups of enabled pairs, and only for the sender of a message and admins with the right to delete messages, so members cannot use the bot to delete other people's messages. Anonymous admins are the exception: Telegram does not tell the bot who they are, so they may delete any message through the bot, even without the right to delete messages.
 
 ## Untrusted input
 
