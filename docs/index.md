@@ -1,4 +1,4 @@
-# tg-signal-bridge
+# Telegram - Signal Bridge
 
 ![tg-signal-bridge logo](assets/images/logo.svg){ width="160" align="right" }
 
