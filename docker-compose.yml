@@ -14,6 +14,15 @@
 # tests). To build the images locally instead, which the signal-cli upgrade
 # script needs, add docker-compose.local.yml via COMPOSE_FILE in .env.
 # Secrets (e.g. TELEGRAM_BOT_TOKEN) are read from .env, see .env.example.
+#
+# All persistent state lives in bind-mounted dirs under docker/state/, which
+# have to exist, owned by UID/GID 10001 with mode 0700 (the containers' user):
+#
+#   sudo install -d -o 10001 -g 10001 -m 0700 \
+#       docker/state/signal-data docker/state/bridge-data docker/state/bridge-config
+#
+# They are never created implicitly: a dir created by Docker would belong to
+# root and the services could not write to it.
 
 name: tg-signal-bridge
 
@@ -42,7 +51,12 @@ services:
     expose:
       - "7583"
     volumes:
-      - signal-data:/var/lib/signal-cli
+      # signal-cli data dir with the Signal identity keys (secret)
+      - type: bind
+        source: ./docker/state/signal-data
+        target: /var/lib/signal-cli
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
       # Received attachments live in RAM only and are deleted after 15 min
@@ -81,10 +95,18 @@ services:
     environment:
       TGSB_CONFIG: /config/bridge.toml
     volumes:
-      - bridge-config:/config
+      - type: bind
+        source: ./docker/state/bridge-config
+        target: /config
+        bind:
+          create_host_path: false
       # The temporary media dir /data/media is excluded from backups; keep a
-      # custom media_dir under /data/media or outside this volume
-      - bridge-data:/data
+      # custom media_dir under /data/media or outside this dir
+      - type: bind
+        source: ./docker/state/bridge-data
+        target: /data
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     networks:
@@ -109,8 +131,3 @@ services:
 # No ports are published on the host.
 networks:
   bridge: {}
-
-volumes:
-  signal-data:
-  bridge-data:
-  bridge-config:

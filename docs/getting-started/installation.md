@@ -13,7 +13,7 @@
 
 The setup takes these steps:
 
-1. Install the project, create `.env` and the config file (this page)
+1. Install the project, create the state directories, `.env` and the config file (this page)
 2. [Create the Telegram bot](telegram-setup.md) and add it to your groups
 3. [Register the Signal account](signal-setup.md) and add it to your groups
 4. [Configure the group pairs](configuration.md) and start the bridge
@@ -67,6 +67,19 @@ In this mode, both services have `pull_policy: never`: the images are always bui
 
 The base images are pinned by digest in both cases.
 
+## Create the state directories
+
+All persistent state lives in three directories under `docker/state/`, which are bind-mounted into the containers (see [Services and state](#services-and-state)). The containers run as UID/GID `10001`, so create the directories owned by that user, readable only by it:
+
+```bash
+sudo install -d -o 10001 -g 10001 -m 0700 \
+    docker/state/signal-data docker/state/bridge-data docker/state/bridge-config
+```
+
+Docker never creates them for you: a directory created by Docker would belong to `root`, and the services could not write to it. Starting the stack without them fails with "bind source path does not exist". `just setup` checks them and prints the command above if one is missing or has the wrong owner.
+
+`docker/state/` is ignored by git and kept out of the image builds.
+
 ## Create `.env` and the config file
 
 ```bash
@@ -79,7 +92,7 @@ Wrote example config to /config/bridge.toml
 Edit it, then check it with `tgsb config validate`.
 ```
 
-`just setup` creates `.env` with mode `0600` from `.env.example` and writes an example config file into the `bridge-config` volume. It leaves both alone if they exist, so running it again is safe.
+`just setup` creates `.env` with mode `0600` from `.env.example` and writes an example config file into `docker/state/bridge-config/`. It leaves both alone if they exist, so running it again is safe.
 
 `.env` holds the secrets and is read by the bridge container:
 
@@ -97,7 +110,7 @@ You get the bot token in the [Telegram setup](telegram-setup.md). Note that `doc
 
 The example config contains a placeholder pair called `example`, which you replace with your own pairs later. You set the Signal account number during the [Signal setup](signal-setup.md#set-the-account-in-the-config).
 
-## Services and volumes
+## Services and state
 
 `docker-compose.yml` defines two services:
 
@@ -106,13 +119,15 @@ The example config contains a placeholder pair called `example`, which you repla
 | `signal-cli` | `signal-cli` JSON-RPC daemon, reachable only inside the compose network on port 7583 | 1.25 GB RAM, 1 CPU, 256 processes |
 | `bridge` | The bridge (`tgsb run`), starts once `signal-cli` is healthy | 512 MB RAM, 1 CPU, 128 processes |
 
-All persistent state lives in named volumes:
+All persistent state lives in bind-mounted directories under `docker/state/`:
 
-| Volume | Mount | Content |
+| Directory | Mount | Content |
 | --- | --- | --- |
-| `signal-data` | `/var/lib/signal-cli` in `signal-cli` | Signal account data and identity keys (secret) |
-| `bridge-data` | `/data` in `bridge` | SQLite database, status file, temporary media |
-| `bridge-config` | `/config` in `bridge` | `bridge.toml` |
+| `docker/state/signal-data` | `/var/lib/signal-cli` in `signal-cli` | Signal account data and identity keys (secret) |
+| `docker/state/bridge-data` | `/data` in `bridge` | SQLite database, status file, temporary media |
+| `docker/state/bridge-config` | `/config` in `bridge` | `bridge.toml` |
+
+The files belong to UID `10001` and are only readable by it, so on the host use `sudo` to look at them. Keep the directories on a local file system; the database needs working file locking.
 
 Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal-cli` container until the bridge fetches them, and deleted after 15 minutes at the latest (about 20 minutes at worst). The `tmpfs` counts against the container's memory limit, so it has to be well above [`max_attachment_size_mb`](../reference/configuration.md#signal) times the number of attachments arriving at once.
 
@@ -120,12 +135,12 @@ Received Signal attachments are kept in a 512 MB RAM-only `tmpfs` in the `signal
 
 | Recipe | Does |
 | --- | --- |
-| `just setup` | Create `.env` and the example config |
+| `just setup` | Check the state directories, create `.env` and the example config |
 | `just docker-pull` | Pull the published images |
 | `just docker-build` | Build the images locally (with local builds switched on) |
 | `just run` | Start the stack in the background |
 | `just restart` | Restart the bridge, e.g. to apply config changes |
-| `just down` | Stop and remove the containers, keeping the volumes |
+| `just down` | Stop and remove the containers, keeping the state directories |
 | `just logs [SERVICE]` | Follow the logs |
 | `just tgsb ARGS` | Run the helper CLI |
 | `just compose ARGS` | Run any `docker compose` command, e.g. `just compose ps` |

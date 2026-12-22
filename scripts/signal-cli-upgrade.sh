@@ -25,7 +25,7 @@
 #         merging a reviewed update pull request and pulling the repo). Use
 #         this from cron/Ansible on a deployment which follows the repo.
 #       Steps: tag the running image as :previous, build the new image, stop
-#       the stack, back up the volumes, start the services which were running
+#       the stack, back up the state dirs, start the services which were running
 #       and wait for signal-cli to become healthy. If the health check fails
 #       (or the run is interrupted), the previous image is restored
 #       automatically; the data backup is NOT restored. After a successful
@@ -36,13 +36,13 @@
 #       Restore the previous image (tagged :previous) and pin its version.
 #       With --with-data, the data is also restored from BACKUP_DIR (a
 #       backups/<timestamp> dir): the signal-cli data, the bridge data
-#       (database) and the bridge config (bridge.toml) volumes. The current
+#       (database) and the bridge config (bridge.toml) dirs. The current
 #       data is backed up first. Restoring old Signal session state can break
 #       sessions with other devices, so only do this if the new version
 #       damaged the data. With the published images, only --with-data works
 #       and restores the data alone; the image stays as configured.
 #   signal-cli-upgrade.sh backup [--keep N]
-#       Back up the signal-cli data, bridge data and bridge config volumes
+#       Back up the signal-cli data, bridge data and bridge config dirs
 #       into backups/<timestamp>/ (running services are stopped for
 #       consistency and started again afterwards). With --keep, prune old
 #       backups afterwards, keeping the last N.
@@ -79,7 +79,7 @@
 # backed up: signal-cli's attachments, avatars and stickers dirs (caches) and
 # the bridge's temporary media dir /data/media (decrypted media). A custom
 # `media_dir` in bridge.toml should stay under /data/media or outside the
-# bridge-data volume, otherwise it ends up in the backups.
+# bridge-data dir, otherwise it ends up in the backups.
 #
 # Locking: all runs (and the justfile recipes which build or start the stack)
 # take an flock on .deploy.lock in the project dir. The file is created with
@@ -121,7 +121,9 @@ readonly HEALTH_TIMEOUT="${TGSB_HEALTH_TIMEOUT:-300}"
 # Backup dir names created by this script (the only ones prune deletes)
 readonly BACKUP_NAME_RE='^[0-9]{8}T[0-9]{6}Z(-pre-rollback)?$'
 readonly GITHUB_REPO="AsamK/signal-cli"
-# Volume keys in docker-compose.yml which get backed up
+# Bind-mounted state dirs (see docker-compose.yml), owned by UID 10001
+readonly STATE_DIR="${ROOT_DIR}/docker/state"
+# State dirs which get backed up, one archive each
 # (bridge-config holds bridge.toml: small, but needed for a restore)
 readonly BACKUP_VOLUMES=(signal-data bridge-data bridge-config)
 
@@ -199,6 +201,8 @@ require_tools() {
 }
 
 check_settings() {
+    # docker --mount cannot take a source path with a comma
+    [[ "${STATE_DIR}" != *,* ]] || die "${EXIT_USAGE}" "the project path must not contain a comma: ${ROOT_DIR}"
     [[ "${HEALTH_TIMEOUT}" =~ ^[1-9][0-9]*$ ]] \
         || die "${EXIT_USAGE}" "TGSB_HEALTH_TIMEOUT must be a positive number of seconds"
     valid_keep "${BACKUP_KEEP}" || die "${EXIT_USAGE}" "TGSB_BACKUP_KEEP must be a positive number"
@@ -595,9 +599,9 @@ backup_volume() {
         log "no local image available for the backup container"
         return 1
     }
-    vname="${PROJECT}_${volume}"
-    if ! docker volume inspect "${vname}" >/dev/null 2>&1; then
-        log "volume ${vname} does not exist"
+    vname="${STATE_DIR}/${volume}"
+    if [[ ! -d "${vname}" ]]; then
+        log "state dir ${vname} does not exist"
         return 1
     fi
     for path in ${excludes}; do
@@ -607,7 +611,7 @@ backup_volume() {
     if ! docker run --rm --network none --user 0:0 \
         --cap-drop ALL --cap-add DAC_READ_SEARCH \
         --read-only --entrypoint tar \
-        --volume "${vname}:/source:ro" \
+        --mount "type=bind,source=${vname},target=/source,readonly" \
         "${helper}" -czf - --numeric-owner "${args[@]}" -C /source . >"${file}"; then
         log "backup of ${vname} failed"
         return 1
@@ -665,10 +669,10 @@ backup_volumes() {
 # the attachments tmpfs mount (e.g. from before the tmpfs was introduced);
 # the stack has to be stopped
 clean_hidden_attachments() {
-    local helper vname="${PROJECT}_signal-data"
+    local helper vname="${STATE_DIR}/signal-data"
     helper="$(helper_image)" || return 1
     docker run --rm --network none --user 10001:10001 --cap-drop ALL --read-only \
-        --entrypoint sh --volume "${vname}:/target" "${helper}" \
+        --entrypoint sh --mount "type=bind,source=${vname},target=/target" "${helper}" \
         -c 'if [ -d /target/attachments ]; then find /target/attachments -xdev -mindepth 1 -delete; fi'
 }
 
@@ -676,18 +680,20 @@ restore_volumes() {
     local dir="$1" helper volume vname file
     helper="$(helper_image)" || die "${EXIT_ROLLBACK_FAILED}" "no local image available for the restore container"
     for volume in "${BACKUP_VOLUMES[@]}"; do
-        vname="${PROJECT}_${volume}"
+        vname="${STATE_DIR}/${volume}"
         file="${dir}/${volume}.tar.gz"
         if [[ ! -f "${file}" ]]; then
             log "no backup of ${volume} in ${dir}, leaving ${vname} unchanged"
             continue
         fi
         tar -tzf "${file}" >/dev/null 2>&1 || die "${EXIT_ROLLBACK_FAILED}" "backup archive ${file} is not readable"
+        [[ -d "${vname}" ]] || die "${EXIT_ROLLBACK_FAILED}" \
+            "state dir ${vname} does not exist (create it owned by 10001, see docker-compose.yml)"
         log "restoring ${vname} from ${file}"
         docker run --rm -i --network none --user 0:0 \
             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
             --read-only --entrypoint sh \
-            --volume "${vname}:/target" \
+            --mount "type=bind,source=${vname},target=/target" \
             "${helper}" -c 'find /target -xdev -mindepth 1 -delete && tar -xzpf - --numeric-owner -C /target' \
             <"${file}" || die "${EXIT_ROLLBACK_FAILED}" "restore of ${vname} failed"
     done
@@ -933,7 +939,7 @@ cmd_upgrade() {
     fi
     backup_dir="${BACKUP_RESULT}"
     UPGRADE_BACKUP_DIR="${backup_dir}"
-    clean_hidden_attachments || log "WARNING: cleaning old attachments in the signal-data volume failed"
+    clean_hidden_attachments || log "WARNING: cleaning old attachments in the signal-data dir failed"
 
     if [[ -z "${services}" ]]; then
         UPGRADE_ACTIVE=0
@@ -997,7 +1003,7 @@ cmd_rollback() {
             found=1
         fi
     done
-    ((found)) || die "${EXIT_USAGE}" "no volume backups found in ${data_dir}"
+    ((found)) || die "${EXIT_USAGE}" "no state dir backups found in ${data_dir}"
     # Version of the current data, for the safety backup, and the version
     # the restored data will run with
     version="${PINNED_VERSION}"

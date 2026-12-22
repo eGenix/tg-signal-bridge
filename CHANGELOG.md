@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Update `signal-cli` to 0.14.11
+- Keep all persistent state in bind-mounted directories under `docker/state/` instead of named Docker volumes; they have to be created owned by UID/GID 10001 (`just setup` checks them)
+
+### Upgrade notes
+
+- The named volumes `signal-data`, `bridge-data` and `bridge-config` are no longer used, and their content is not migrated. Create the state directories as described in the installation guide. With the published images, a backup made with `just backup` before upgrading can be restored into them with `just signal-rollback --with-data <backup>` (with local builds, this would also roll back the `signal-cli` image).
 
 ## [0.2.0] - 2026-12-22
 

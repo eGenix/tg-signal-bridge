@@ -32,6 +32,7 @@ You need an AMD64 Linux host with Docker and the compose plugin, [just](https://
 git clone https://github.com/egenix/tg-signal-bridge.git
 cd tg-signal-bridge
 just docker-pull                          # published images from ghcr.io
+sudo install -d -o 10001 -g 10001 -m 0700 docker/state/signal-data docker/state/bridge-data docker/state/bridge-config
 just setup                                # creates .env (put TELEGRAM_BOT_TOKEN into it) and the config
 just tgsb config set-account +4915112345678
 just tgsb signal register +4915112345678  # then: just tgsb signal verify +4915112345678 CODE

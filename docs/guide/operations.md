@@ -48,7 +48,7 @@ Both run `scripts/signal-cli-upgrade.sh upgrade`, which works from any directory
 1. determines the target version and exits with "nothing to do" if it is already deployed, or if the latest release is older than the deployed version
 2. downloads the release tarball, checks its SHA-256 against the digest GitHub publishes and its release signature against the pinned signing key (not for `--pinned`: the repo pin was checked the same way by the update workflow)
 3. tags the running image as `tg-signal-bridge/signal-cli:previous`, pins the new version and builds the new image, which verifies the checksum again
-4. stops the stack and backs up the volumes into `backups/<timestamp>/`
+4. stops the stack and backs up the state directories into `backups/<timestamp>/`
 5. starts the services which were running before and waits up to 5 minutes for the Signal side to become healthy
 6. on success, deletes old backups, keeping the last 10 (`--keep N` changes this)
 7. if the health check fails, an error occurs or the run gets interrupted, rolls back to the previous image automatically (image only, the data stays as it is)
@@ -164,7 +164,7 @@ just backup              # keep all backups
 just backup --keep 10    # then delete all but the last 10
 ```
 
-This stops the running services, writes the `signal-data`, `bridge-data` and `bridge-config` volumes into `backups/<timestamp>/` and starts the services again. Every archive is checked after writing. Every upgrade creates a backup, too.
+This stops the running services, writes the state directories `docker/state/signal-data`, `bridge-data` and `bridge-config` into `backups/<timestamp>/` and starts the services again. Every archive is checked after writing. Every upgrade creates a backup, too.
 
 ```text
 backups/20261201T040112Z/
@@ -174,7 +174,7 @@ backups/20261201T040112Z/
     signal-cli.version      signal-cli version the data belongs to
 ```
 
-Not backed up: `signal-cli`'s `attachments`, `avatars` and `stickers` directories and the bridge's temporary media directory `/data/media`. These hold caches and decrypted media. If you change [`media_dir`](../reference/configuration.md#bridge), keep it under `/data/media` or outside the `bridge-data` volume, otherwise it ends up in the backups.
+Not backed up: `signal-cli`'s `attachments`, `avatars` and `stickers` directories and the bridge's temporary media directory `/data/media`. These hold caches and decrypted media. If you change [`media_dir`](../reference/configuration.md#bridge), keep it under `/data/media` or outside `/data`, otherwise it ends up in the backups.
 
 !!! danger "Backups are secrets"
 
@@ -197,7 +197,7 @@ just signal-rollback --with-data backups/20261201T040112Z  # image and data
 
 The default rollback restores the previous image (`tg-signal-bridge/signal-cli:previous`), pins its version again and restarts the stack. The data stays as it is.
 
-Restoring the data as well is an explicit choice, for a reason: after the new version has processed messages, restoring old Signal session state can break the sessions with other members' devices. Only restore data if the new version damaged it, e.g. if it migrated the data dir in a way the old version cannot read. `--with-data` restores all three volumes, including the config. Before restoring, the script backs up the current data into `backups/<timestamp>-pre-rollback/`.
+Restoring the data as well is an explicit choice, for a reason: after the new version has processed messages, restoring old Signal session state can break the sessions with other members' devices. Only restore data if the new version damaged it, e.g. if it migrated the data dir in a way the old version cannot read. `--with-data` restores all three state directories, including the config. Before restoring, the script backs up the current data into `backups/<timestamp>-pre-rollback/`.
 
 The automatic rollback after a failed upgrade always restores the image only. The data backup taken before the upgrade is kept, and its path is logged.
 

@@ -80,10 +80,30 @@ docs-assets:
 
 # --- Deployment -----------------------------------------------------------------
 
-# First-time setup: create .env (mode 600) and an example config in the config volume
-setup:
+# Bind-mounted state dirs (see docker-compose.yml), owned by the containers' user
+state_dirs := "docker/state/signal-data docker/state/bridge-data docker/state/bridge-config"
+
+# First-time setup: check the state dirs, create .env (mode 600) and an example config
+setup: check-state-dirs
     if [[ ! -f .env ]]; then install -m 600 .env.example .env; echo "Created .env from .env.example; set TELEGRAM_BOT_TOKEN in it"; else chmod 600 .env; fi
     if {{locked_compose}} run --rm --no-deps --entrypoint test bridge -f /config/bridge.toml; then echo "Config exists in the bridge-config volume"; else {{locked_compose}} run --rm --no-deps bridge config init; fi
+
+# Check that the state dirs exist and belong to UID/GID 10001
+check-state-dirs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bad=0
+    for dir in {{state_dirs}}; do
+        if [[ ! -d "${dir}" ]] || [[ "$(stat -c '%u:%g' "${dir}")" != "10001:10001" ]]; then
+            echo "missing or not owned by 10001:10001: ${dir}" >&2
+            bad=1
+        fi
+    done
+    if ((bad)); then
+        echo "Create them with:" >&2
+        echo "  sudo install -d -o 10001 -g 10001 -m 0700 {{state_dirs}}" >&2
+        exit 1
+    fi
 
 # Start the stack in the background
 run:
@@ -93,7 +113,7 @@ run:
 restart:
     {{locked_compose}} restart bridge
 
-# Stop and remove the containers (volumes are kept)
+# Stop and remove the containers (the state dirs are kept)
 down:
     {{locked_compose}} down
 

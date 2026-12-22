@@ -1,6 +1,6 @@
 # Using the helper CLI
 
-`tgsb` helps with setup and maintenance. In a Docker deployment, run it via `just tgsb`, which starts a one-off bridge container with the same volumes, network and environment as the running bridge:
+`tgsb` helps with setup and maintenance. In a Docker deployment, run it via `just tgsb`, which starts a one-off bridge container with the same state directories, network and environment as the running bridge:
 
 ```bash
 just tgsb --help

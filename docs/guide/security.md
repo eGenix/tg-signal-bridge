@@ -15,7 +15,7 @@ These items give full control over the bridge accounts:
 | Secret | Where it lives |
 | --- | --- |
 | Telegram bot token | `TELEGRAM_BOT_TOKEN` in `.env`, never in the config file |
-| Signal identity keys | `signal-data` volume (`signal-cli` data dir) |
+| Signal identity keys | `docker/state/signal-data/` (`signal-cli` data dir) |
 | Signal PIN | your password manager |
 | Backups | `backups/` next to `docker-compose.yml` |
 

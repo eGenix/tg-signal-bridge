@@ -3,6 +3,9 @@ agent/
 private/
 CLAUDE.md
 
+# Persistent state of the deployment (bind-mounted, secret)
+docker/state/
+
 # Secrets and local environment
 .env
 .env.*

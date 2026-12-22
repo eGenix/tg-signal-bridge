@@ -1,6 +1,6 @@
 # CLI reference
 
-The helper CLI `tgsb` is the entry point of the bridge image. Run it in a one-off bridge container with `just tgsb ...`, which shares the volumes and the network with the running stack:
+The helper CLI `tgsb` is the entry point of the bridge image. Run it in a one-off bridge container with `just tgsb ...`, which shares the state directories and the network with the running stack:
 
 ```bash
 just tgsb pairs list

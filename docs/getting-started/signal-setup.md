@@ -9,7 +9,7 @@ The bridge posts to Signal from its own Signal account. `signal-cli` is register
 
 Use a number which is not registered with Signal by anyone else, e.g. a prepaid SIM or a landline. It must be able to receive an SMS or a voice call for the verification.
 
-Registering a number with `signal-cli` logs out any Signal app registered on it, so never use your personal number. Keep the number afterwards: you need it to register again, e.g. after losing the `signal-data` volume.
+Registering a number with `signal-cli` logs out any Signal app registered on it, so never use your personal number. Keep the number afterwards: you need it to register again, e.g. after losing the `docker/state/signal-data` directory.
 
 ## Set the account in the config
 

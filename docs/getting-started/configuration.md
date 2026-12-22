@@ -81,7 +81,7 @@ just tgsb config show
 
 ## Editing the config file
 
-The helper CLI covers the pairs (`tgsb pairs ...`) and the Signal account (`tgsb config set-account`). For the other options, edit the file. It lives in the `bridge-config` volume, so copy it out, edit it and copy it back:
+The helper CLI covers the pairs (`tgsb pairs ...`) and the Signal account (`tgsb config set-account`). For the other options, edit the file. It lives in `docker/state/bridge-config/`, which only UID `10001` can read, so copy it out through a container, edit it and copy it back:
 
 ```bash
 just compose run --rm -T --entrypoint cat bridge /config/bridge.toml > bridge.toml

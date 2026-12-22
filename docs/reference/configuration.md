@@ -1,6 +1,6 @@
 # Configuration reference
 
-The bridge reads its settings from a TOML file, by default `/config/bridge.toml` inside the bridge container (the `bridge-config` volume). Secrets come from environment variables.
+The bridge reads its settings from a TOML file, by default `/config/bridge.toml` inside the bridge container (`docker/state/bridge-config/` on the host). Secrets come from environment variables.
 
 Validation is strict:
 
