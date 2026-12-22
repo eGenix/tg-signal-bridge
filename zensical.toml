@@ -71,6 +71,9 @@ extra_javascript = ["assets/javascripts/mermaid/mermaid.min.js"]
 language = "en"
 # Use system fonts instead of loading web fonts from Google
 font = false
+# Project logo (vector version of agent/resources/tg-bridge-icon.jpg)
+logo = "assets/images/logo.svg"
+favicon = "assets/images/logo.svg"
 features = [
   "content.action.edit",
   "content.action.view",

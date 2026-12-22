@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Project logo, shown in the README, on the documentation home page and as logo and favicon of the documentation site
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

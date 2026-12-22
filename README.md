@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/images/logo.svg" alt="tg-signal-bridge logo" width="160">
+</p>
+
 # tg-signal-bridge
 
 Bridge messages between Telegram groups and Signal groups, in both directions, so that members on either side can follow and take part in the same conversation.

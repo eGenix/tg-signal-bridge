@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-labelledby="title">
+  <title id="title">tg-signal-bridge</title>
+  <defs>
+    <!-- Background: deep navy center, bright blue rim, violet top right -->
+    <radialGradient id="bg" cx="0.47" cy="0.55" r="0.72">
+      <stop offset="0" stop-color="#020835"/>
+      <stop offset="0.5" stop-color="#051058"/>
+      <stop offset="0.85" stop-color="#0d2cb4"/>
+      <stop offset="1" stop-color="#1640e6"/>
+    </radialGradient>
+    <radialGradient id="bg-violet" cx="1" cy="0" r="0.55">
+      <stop offset="0" stop-color="#5b33e8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#5b33e8" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Left bubble: cyan, edge-lit -->
+    <linearGradient id="blue" x1="0.2" y1="0" x2="0.75" y2="1">
+      <stop offset="0" stop-color="#4fe4ff"/>
+      <stop offset="0.45" stop-color="#1fb6ff"/>
+      <stop offset="1" stop-color="#1a80ff"/>
+    </linearGradient>
+    <radialGradient id="blue-core" cx="0.55" cy="0.55" r="0.55">
+      <stop offset="0" stop-color="#1a8cff" stop-opacity="0.35"/>
+      <stop offset="0.8" stop-color="#1a8cff" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#1a86ff" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Right bubble: pink-violet top left, indigo bottom right -->
+    <linearGradient id="violet" x1="0.1" y1="0.05" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#cf66ff"/>
+      <stop offset="0.28" stop-color="#9a44fa"/>
+      <stop offset="0.6" stop-color="#5820f2"/>
+      <stop offset="1" stop-color="#2c0ee8"/>
+    </linearGradient>
+    <radialGradient id="violet-core" cx="0.6" cy="0.6" r="0.55">
+      <stop offset="0" stop-color="#5420f0" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#5420f0" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Light strands -->
+    <linearGradient id="strand-blue" x1="540" y1="450" x2="790" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#62d4ff"/>
+      <stop offset="0.55" stop-color="#4a82ff"/>
+      <stop offset="1" stop-color="#7452ff"/>
+    </linearGradient>
+    <linearGradient id="strand-core" x1="570" y1="500" x2="770" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bff4ff"/>
+      <stop offset="0.6" stop-color="#e9fbff"/>
+      <stop offset="1" stop-color="#9fb8ff"/>
+    </linearGradient>
+
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+    <filter id="soft" filterUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <!-- Neon bloom: wide and narrow blurred copies under the sharp tubes -->
+    <filter id="neon" filterUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="wide"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="near"/>
+      <feMerge>
+        <feMergeNode in="wide"/>
+        <feMergeNode in="wide"/>
+        <feMergeNode in="near"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="rim" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+
+    <path id="left-bubble" d="M372 169 C506 169 615 265 615 384 C615 503 506 600 372 600 C338 600 305 594 276 584 C240 600 203 618 172 633 C162 638 156 630 161 621 C180 590 193 555 192 512 C150 474 129 430 129 384 C129 265 238 169 372 169 Z"/>
+    <path id="right-bubble" d="M921 538 C1051 538 1157 638 1157 760 C1157 824 1128 882 1079 922 C1080 950 1088 983 1097 1004 C1101 1014 1094 1021 1084 1016 C1054 1000 1018 985 980 974 C961 979 941 982 921 982 C791 982 686 882 686 760 C686 638 791 538 921 538 Z"/>
+    <clipPath id="tile"><rect width="1254" height="1254" rx="235"/></clipPath>
+    <clipPath id="left-clip"><use href="#left-bubble"/></clipPath>
+    <clipPath id="right-clip"><use href="#right-bubble"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="1254" height="1254" fill="url(#bg)"/>
+    <rect width="1254" height="1254" fill="url(#bg-violet)"/>
+
+    <!-- Glows behind the bubbles and the strands -->
+    <use href="#left-bubble" fill="#1ab4ff" opacity="0.7" filter="url(#glow)"/>
+    <use href="#right-bubble" fill="#8a3cff" opacity="0.6" filter="url(#glow)"/>
+    <path d="M570 510 C660 510 650 630 780 660" fill="none" stroke="#2a58ff" stroke-width="280" opacity="0.7" filter="url(#glow)"/>
+    <path d="M580 495 C670 490 680 585 780 615" fill="none" stroke="#45c8ff" stroke-width="110" opacity="0.55" filter="url(#glow)"/>
+
+    <!-- Strands: glowing tubes from the left to the right bubble -->
+    <g fill="none" stroke-linecap="round" filter="url(#neon)">
+      <path d="M560 418 C680 398 715 520 835 600" stroke="#3a5cff" stroke-width="42" opacity="0.75"/>
+      <path d="M560 418 C680 398 715 520 835 600" stroke="#6f8fff" stroke-width="23" opacity="0.35"/>
+      <path d="M565 455 C685 445 712 560 825 625" stroke="#3d86ff" stroke-width="46" opacity="0.85"/>
+      <path d="M565 455 C685 445 712 560 825 625" stroke="#86bcff" stroke-width="25" opacity="0.35"/>
+      <path d="M545 522 C655 528 670 615 770 660" stroke="#2a9cff" stroke-width="42" opacity="0.85"/>
+      <path d="M545 522 C655 528 670 615 770 660" stroke="#7fd0ff" stroke-width="23" opacity="0.35"/>
+      <path d="M525 540 C645 558 655 655 725 775" stroke="#2a7cff" stroke-width="44" opacity="0.8"/>
+      <path d="M525 540 C645 558 655 655 725 775" stroke="#78b0ff" stroke-width="24" opacity="0.35"/>
+      <path d="M495 552 C625 578 645 705 725 840" stroke="#2f62ff" stroke-width="38" opacity="0.7"/>
+      <path d="M495 552 C625 578 645 705 725 840" stroke="#7590ff" stroke-width="21" opacity="0.35"/>
+      <path d="M560 492 C672 488 682 582 795 620" stroke="#5cc8ff" stroke-width="58"/>
+      <path d="M560 492 C672 488 682 582 795 620" stroke="#bdf0ff" stroke-width="36"/>
+      <path d="M560 492 C672 488 682 582 795 620" stroke="#f4feff" stroke-width="16" filter="url(#soft)"/>
+    </g>
+
+    <!-- Left bubble -->
+    <use href="#left-bubble" fill="url(#blue)"/>
+    <use href="#left-bubble" fill="url(#blue-core)"/>
+    <g clip-path="url(#left-clip)">
+      <use href="#left-bubble" fill="none" stroke="#8ef2ff" stroke-width="22" opacity="0.4" filter="url(#rim)"/>
+    </g>
+    <g fill="#e6f6ff">
+      <circle cx="270" cy="390" r="32"/>
+      <circle cx="371" cy="390" r="32"/>
+      <circle cx="472" cy="390" r="32"/>
+    </g>
+
+    <!-- Right bubble -->
+    <use href="#right-bubble" fill="url(#violet)"/>
+    <use href="#right-bubble" fill="url(#violet-core)"/>
+    <g clip-path="url(#right-clip)">
+      <use href="#right-bubble" fill="none" stroke="#f08cff" stroke-width="22" opacity="0.35" filter="url(#rim)"/>
+    </g>
+    <g fill="#f3e6ff">
+      <circle cx="825" cy="767" r="32"/>
+      <circle cx="926" cy="767" r="32"/>
+      <circle cx="1027" cy="767" r="32"/>
+    </g>
+  </g>
+</svg>

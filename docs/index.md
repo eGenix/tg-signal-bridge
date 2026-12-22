@@ -1,5 +1,7 @@
 # tg-signal-bridge
 
+![tg-signal-bridge logo](assets/images/logo.svg){ width="160" align="right" }
+
 tg-signal-bridge connects Telegram groups with Signal groups, so that members on either side can follow and take part in the same conversation. Messages, replies, media, reactions and edits are forwarded in both directions.
 
 One bridge instance serves any number of *group pairs*. Each pair maps one Telegram group to one Signal group. All pairs share one Telegram bot, one Signal account and one database.
