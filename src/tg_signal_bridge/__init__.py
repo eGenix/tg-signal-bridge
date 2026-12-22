@@ -1,4 +1,4 @@
 """Bridge messages between Telegram groups and Signal groups."""
 
 # Keep in sync with pyproject.toml
-__version__ = "0.3.0"
+__version__ = "0.4.0"

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 
 - `/delete` command on Telegram: replying to a message with it deletes the message on Telegram and its copies on Signal; allowed for the sender and for admins with the right to delete messages
@@ -79,7 +81,8 @@ Initial release.
 - Monthly workflow proposing `signal-cli` updates
 - Documentation site
 
-[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/egenix/tg-signal-bridge/releases/tag/v0.1.0
