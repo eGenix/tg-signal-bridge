@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-31
+
 ### Changed
 
 - Reactions to expired or unknown messages are now logged at INFO level, like replies and deletions, instead of only at DEBUG level
@@ -100,7 +102,8 @@ Initial release.
 - Monthly workflow proposing `signal-cli` updates
 - Documentation site
 
-[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/egenix/tg-signal-bridge/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/egenix/tg-signal-bridge/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/egenix/tg-signal-bridge/compare/v0.2.0...v0.3.0
