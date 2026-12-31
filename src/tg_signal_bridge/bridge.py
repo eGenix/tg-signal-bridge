@@ -1178,8 +1178,9 @@ class Bridge:
         """Forward a reaction natively or as an emulated reply."""
         ref = await self._first_counterpart(pair, event.target, strict=True)
         if ref is None:
-            log.debug(
-                "Reaction target unknown for %s, ignored", safe_event_id(event.event_id)
+            log.info(
+                "Reaction target expired/unknown for %s, not forwarded",
+                safe_event_id(event.event_id),
             )
             return
         target = event.platform.other

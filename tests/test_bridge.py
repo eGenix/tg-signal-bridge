@@ -552,12 +552,18 @@ async def test_invalid_reaction_skipped(bridge, sides, caplog, emoji):
     assert bridge.status()["counters"]["invalid"] == 1
 
 
-async def test_reaction_on_unknown_message_ignored(bridge, sides):
+async def test_reaction_on_unknown_message_ignored(bridge, sides, caplog):
     telegram, signal = sides
     target = MessageRef(SG, SG_GROUP, "123", BOB.user_id)
-    await forward(bridge, signal, reaction(target, "👍"))
+    event = reaction(target, "🦄")
+    with caplog.at_level(logging.INFO, logger=bridge_mod.__name__):
+        await forward(bridge, signal, event)
     assert telegram.reactions == []
     assert telegram.sent == []
+    # Logged at INFO, like unknown reply and deletion targets, without the emoji
+    assert "reaction target" in caplog.text.lower()
+    assert event.event_id in caplog.text
+    assert "🦄" not in caplog.text
 
 
 async def test_removal_of_unknown_emulated_reaction_ignored(bridge, sides):
